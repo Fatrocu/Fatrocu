@@ -1,9 +1,103 @@
 use eframe::egui;
-use fatrocu_core::{inbox::Entry, storage::Store};
+use fatrocu_core::{inbox::Entry, ocr, storage::Store};
 use std::{path::PathBuf, sync::mpsc, time::Duration};
 type Update = Result<(PathBuf, Vec<Entry>), String>;
 
+struct Reading {
+    path: PathBuf,
+    hash: String,
+    rx: mpsc::Receiver<Result<ocr::Preview, String>>,
+    result: Option<Result<ocr::Preview, String>>,
+}
+impl Reading {
+    fn start(ctx: egui::Context, path: PathBuf, hash: String, page: u32) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let input = path.clone();
+        let expected = hash.clone();
+        std::thread::spawn(move || {
+            let text = ocr::read_page(&input, page, Some(&expected)).map_err(|e| format!("{e:#}"));
+            let _ = tx.send(text);
+            ctx.request_repaint();
+        });
+        Self {
+            path,
+            hash,
+            rx,
+            result: None,
+        }
+    }
+    fn show(&mut self, ui: &mut egui::Ui) -> bool {
+        if self.result.is_none() {
+            match self.rx.try_recv() {
+                Ok(r) => self.result = Some(r),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.result = Some(Err("Reader stopped".into()))
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    ui.spinner();
+                    ui.label("Reading locally…");
+                    return false;
+                }
+            }
+        }
+        let mut close = false;
+        let mut next = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(self.path.file_name().unwrap_or_default().to_string_lossy());
+            if ui.button("Close text").clicked() {
+                close = true;
+            }
+        });
+        match &self.result {
+            Some(Ok(result)) => {
+                ui.horizontal(|ui| {
+                    ui.label(if result.method == "pdf_text" {
+                        "PDF text layer"
+                    } else {
+                        "Turkish OCR"
+                    });
+                    if let Some(q) = result.quality {
+                        ui.label(format!("{} / 100 · {}", q.score, q.hint));
+                    }
+                    if result.pages > 1 {
+                        if result.page > 1 && ui.button("Previous").clicked() {
+                            next = Some(result.page - 1)
+                        }
+                        ui.label(format!("{} / {}", result.page, result.pages));
+                        if result.page < result.pages && ui.button("Next").clicked() {
+                            next = Some(result.page + 1)
+                        }
+                    }
+                });
+                ui.small("Check against the original. Nothing here is saved or approved.");
+                egui::ScrollArea::vertical()
+                    .max_height(220.)
+                    .id_salt((&self.hash, result.page))
+                    .show(ui, |ui| {
+                        if result.text.is_empty() {
+                            ui.label("No text detected.");
+                        } else {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(&result.text).monospace())
+                                    .wrap()
+                                    .selectable(true),
+                            );
+                        }
+                    });
+            }
+            Some(Err(err)) => {
+                ui.label(err);
+            }
+            None => {}
+        }
+        if let Some(page) = next {
+            *self = Self::start(ui.ctx().clone(), self.path.clone(), self.hash.clone(), page);
+        }
+        close
+    }
+}
 pub struct Inbox {
+    reading: Option<Reading>,
     profile: String,
     rx: mpsc::Receiver<Update>,
     _stop: mpsc::Sender<()>,
@@ -62,6 +156,7 @@ impl Inbox {
             profile,
             rx,
             _stop: stop,
+            reading: None,
             result: None,
         }
     }
@@ -119,6 +214,14 @@ impl Inbox {
                     rows.len()
                 ));
                 ui.small("Seen means scanned before, not posted. Similarity is only a hint. Choose the correct template above before import.");
+                if let Some(active) = &mut state.reading
+                    && (!rows
+                        .iter()
+                        .any(|r| r.path == active.path && r.sha256.as_ref() == Some(&active.hash))
+                        || active.show(ui))
+                {
+                    state.reading = None;
+                }
                 egui::ScrollArea::vertical()
                     .max_height(225.)
                     .id_salt("inbox")
@@ -140,6 +243,13 @@ impl Inbox {
                                     );
                                     if let Some(err) = &row.issue {
                                         ui.label(err);
+                                    }
+                                    if let Some(q)=row.quality{
+                                      ui.label(format!("{}/100 · {}",q.score,q.hint)).on_hover_text("Image quality only. Scores below 85 suggest manual inspection.");
+                                    }
+                                    if let Some(hash)=&row.sha256 && ocr::supported(&row.path)
+                                    && ui.add_enabled(state.reading.as_ref().is_none_or(|v|v.result.is_some()),egui::Button::new("Read text")).clicked(){
+                                      state.reading=Some(Reading::start(ui.ctx().clone(),row.path.clone(),hash.clone(),1));
                                     }
                                     if row.seen_before {
                                         ui.label("Seen");

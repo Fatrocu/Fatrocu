@@ -42,3 +42,5 @@ Windows native UI validation exercised Upload, source/field review, correction, 
 
 ## Local Inbox preview
 On Upload, select a taxpayer and choose **Watch local folder**. While the application is open, the watcher checks top-level file names, timestamps and sizes every five seconds. Changes trigger a local scan. Labels indicate file history and possible visual similarity only. Use Stop watching to end monitoring. Check the selected taxpayer and template before importing any supported source. Inbox does not add extraction templates for unsupported documents. Standard remote consent and human approval still apply.
+
+Inbox also shows an advisory quality score for PNG and JPEG files. **Read text** opens a temporary preview on a background thread. Install Tesseract with Turkish language data on PATH for images and Poppler for scanned PDFs. PDFs with embedded text can be read directly. Check the original before using any value. This feature does not write fields or approve records.
