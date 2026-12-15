@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #[cfg(not(windows))]
 compile_error!("Fatrocu desktop is supported on Windows only. Use fatrocu-cli on Linux.");
+mod inbox;
 mod worker;
 use eframe::egui;
 use fatrocu_core::{
@@ -35,6 +36,8 @@ enum Page {
     Settings,
 }
 struct App {
+    inbox: Option<inbox::Inbox>,
+    root: PathBuf,
     page: Page,
     tx: mpsc::Sender<Job>,
     rx: mpsc::Receiver<Event>,
@@ -76,6 +79,7 @@ impl App {
             .unwrap_or_else(|_| PathBuf::from("Fatrocu-data"));
         worker::start(root.clone(), cc.egui_ctx.clone(), jobs, events.clone());
         let context = cc.egui_ctx.clone();
+        let data_root = root.clone();
         std::thread::spawn(move || {
             if let Ok(release) = update::check("Fatrocu", &root.join("updates"), false)
                 && update::newer(&release, env!("CARGO_PKG_VERSION")).unwrap_or(false)
@@ -92,6 +96,8 @@ impl App {
         template_draft.builtin = false;
         Self {
             page: Page::Dashboard,
+            inbox: None,
+            root: data_root,
             tx,
             rx,
             snapshot: Snapshot {
@@ -341,6 +347,15 @@ impl App {
             });
         });
         ui.add_space(20.0);
+        let selected = ui
+            .add_enabled_ui(!self.busy, |ui| {
+                inbox::Inbox::show(&mut self.inbox, ui, &self.root, &self.profile)
+            })
+            .inner;
+        if let Some(path) = selected {
+            self.import(vec![path]);
+        }
+        ui.separator();
         ui.heading("Needs review");
         let docs: Vec<_> = self
             .snapshot
