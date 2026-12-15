@@ -53,6 +53,8 @@ impl Reading {
                 ui.horizontal(|ui| {
                     ui.label(if result.method == "pdf_text" {
                         "PDF text layer"
+                    } else if result.deskewed {
+                        "Turkish OCR · straightened"
                     } else {
                         "Turkish OCR"
                     });
@@ -74,6 +76,31 @@ impl Reading {
                     .max_height(220.)
                     .id_salt((&self.hash, result.page))
                     .show(ui, |ui| {
+                        for candidate in &result.candidates {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.strong(match candidate.field {
+                                    "document_number" => "Document no.",
+                                    "date" => "Date",
+                                    "gross_total" => "Total",
+                                    "net_total" => "Net",
+                                    "tax_total" => "VAT",
+                                    field => field,
+                                });
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(&candidate.value).monospace(),
+                                    )
+                                    .selectable(true),
+                                );
+                                ui.small(format!(
+                                    "Line {} · {}",
+                                    candidate.line, candidate.evidence
+                                ));
+                            });
+                        }
+                        if !result.candidates.is_empty() {
+                            ui.separator();
+                        }
                         if result.text.is_empty() {
                             ui.label("No text detected.");
                         } else {
