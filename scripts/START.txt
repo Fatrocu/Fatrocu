@@ -1,0 +1,19 @@
+Fatrocu · Windows x64 · Unsigned OCR pilot
+
+Extract the complete archive to a folder outside Git. Start Fatrocu.cmd.
+The launcher selects the included local OCR engines. No model account is needed.
+Use synthetic test documents before relying on any suggested value.
+
+1. Create a taxpayer in Settings, then select that taxpayer on Upload.
+2. Choose OKC and Receipt or Z report. Leave Local OCR drafts enabled.
+3. Select a local folder in Inbox or choose a PNG/JPG. Click Import once.
+4. Open Review. Compare the original with each value. For a conflict, enter the
+   correct value from the original. Enter the seller details and tax breakdown.
+   Below 85, retake the image or enter each field manually.
+   Save corrections to resume later. Approve each verified record separately.
+5. In Approved, select records and save an XLSX, CSV or JSON file to a new path.
+
+The original and drafts remain on this device. Stop watching to stop folder scans.
+This pilot targets single-page images. PDF image previews require Poppler separately.
+The optional model server and signed updater are not part of this pilot.
+No filing or automatic posting takes place. Keep the export and source files private.

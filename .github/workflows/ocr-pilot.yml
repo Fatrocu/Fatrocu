@@ -1,0 +1,58 @@
+name: Windows OCR pilot
+on:
+  push:
+    branches: [codex/inbox-quality]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/build
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
+      FATROCU_NO_UPDATE_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Fatrocu
+      - run: '"CORE_REVISION=$(Get-Content Fatrocu/core-revision.txt)" | Out-File -FilePath $env:GITHUB_ENV -Append'
+      - uses: actions/checkout@v4
+        with:
+          repository: Fatrocu/fatrocu-cli
+          path: fatrocu-cli
+          ref: ${{ env.CORE_REVISION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/release
+            ~/.cargo/registry
+          key: windows-ocr-${{ hashFiles('*/Cargo.lock') }}
+      - name: Assemble local-only OCR runtime
+        run: python Fatrocu/scripts/ocr-pilot.py
+      - name: Build the pinned console and desktop pair
+        run: |
+          cargo build --locked --release --manifest-path fatrocu-cli/Cargo.toml --bin fatrocu-cli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release --manifest-path Fatrocu/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "$env:CARGO_TARGET_DIR\release\fatrocu.exe","$env:CARGO_TARGET_DIR\release\fatrocu-cli.exe" "$env:RUNNER_TEMP\pilot"
+      - name: Exercise the packaged OCR, review, export and native window
+        run: |
+          $env:PATH = "$env:RUNNER_TEMP\pilot\tesseract;$env:PATH"
+          $env:TESSDATA_PREFIX = "$env:RUNNER_TEMP\pilot\tesseract\tessdata"
+          $env:FATROCU_RAPID_DIR = "$env:RUNNER_TEMP\pilot\rapid"
+          & "$env:FATROCU_RAPID_DIR\python\python.exe" -I Fatrocu/scripts/ocr-smoke.py "$env:RUNNER_TEMP\pilot\fatrocu-cli.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fatrocu-OCR-Windows-x64
+          path: ${{ runner.temp }}/pilot/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,6 +1,6 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#[cfg(not(windows))]
-compile_error!("Fatrocu desktop is supported on Windows only. Use fatrocu-cli on Linux.");
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod inbox;
 mod worker;
 use eframe::egui;
 use fatrocu_core::{
@@ -35,6 +35,8 @@ enum Page {
     Settings,
 }
 struct App {
+    inbox: Option<inbox::Inbox>,
+    root: PathBuf,
     page: Page,
     tx: mpsc::Sender<Job>,
     rx: mpsc::Receiver<Event>,
@@ -47,6 +49,7 @@ struct App {
     kind: DocumentKind,
     merge: bool,
     no_model: bool,
+    local_ocr: bool,
     settings: Settings,
     profile_name: String,
     profile_tax_id: String,
@@ -76,8 +79,11 @@ impl App {
             .unwrap_or_else(|_| PathBuf::from("Fatrocu-data"));
         worker::start(root.clone(), cc.egui_ctx.clone(), jobs, events.clone());
         let context = cc.egui_ctx.clone();
+        let data_root = root.clone();
         std::thread::spawn(move || {
-            if let Ok(release) = update::check("Fatrocu", &root.join("updates"), false)
+            if cfg!(windows)
+                && std::env::var_os("FATROCU_NO_UPDATE_CHECK").is_none()
+                && let Ok(release) = update::check("Fatrocu", &root.join("updates"), false)
                 && update::newer(&release, env!("CARGO_PKG_VERSION")).unwrap_or(false)
             {
                 let _ = events.send(Event::Update(release));
@@ -92,6 +98,8 @@ impl App {
         template_draft.builtin = false;
         Self {
             page: Page::Dashboard,
+            inbox: None,
+            root: data_root,
             tx,
             rx,
             snapshot: Snapshot {
@@ -108,10 +116,11 @@ impl App {
             },
             busy: true,
             profile: String::new(),
-            template: "e_archive".into(),
-            kind: DocumentKind::EArchive,
+            template: "okc".into(),
+            kind: DocumentKind::Receipt,
             merge: true,
             no_model: false,
+            local_ocr: true,
             settings,
             profile_name: String::new(),
             profile_tax_id: String::new(),
@@ -224,11 +233,11 @@ impl App {
             return;
         }
         let endpoint = self.snapshot.settings.endpoint.clone();
-        if endpoint.is_remote() && !self.no_model {
+        if endpoint.is_remote() && !self.no_model && !self.local_ocr {
             self.pending_files = Some(files);
             self.consent_endpoint = Some(endpoint);
         } else {
-            self.import_with(files, endpoint, false);
+            self.import_with(files, endpoint, false, None);
         }
     }
     fn import_with(
@@ -236,6 +245,7 @@ impl App {
         files: Vec<PathBuf>,
         endpoint: fatrocu_core::inference::Endpoint,
         consent: bool,
+        expected: Option<String>,
     ) {
         self.send(Job::Import {
             files,
@@ -244,6 +254,8 @@ impl App {
             kind: self.kind,
             merge: self.merge,
             no_model: self.no_model,
+            local_ocr: self.local_ocr,
+            expected,
             endpoint,
             consent,
         });
@@ -310,6 +322,7 @@ impl App {
             });
         if self.kind != DocumentKind::EArchive {
             ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.kind, DocumentKind::Receipt, "Receipt");
                 ui.selectable_value(&mut self.kind, DocumentKind::ZReport, "Z report");
                 ui.selectable_value(&mut self.kind, DocumentKind::Utts, "UTTS / fuel slip");
             });
@@ -318,10 +331,15 @@ impl App {
             &mut self.merge,
             "Merge tax rows with the same type and rate",
         );
-        ui.checkbox(
-            &mut self.no_model,
-            "Manual / deterministic import without model inference",
-        );
+        ui.checkbox(&mut self.local_ocr, "Local OCR drafts");
+        if self.local_ocr {
+            ui.small("Images and single-page PDFs use this device. Other formats use local parsers. Nothing is sent to a model endpoint.");
+        } else {
+            ui.checkbox(
+                &mut self.no_model,
+                "Manual / deterministic import without model inference",
+            );
+        }
         ui.add_space(12.0);
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_min_height(150.0);
@@ -341,6 +359,24 @@ impl App {
             });
         });
         ui.add_space(20.0);
+        let selected = ui
+            .add_enabled_ui(!self.busy, |ui| {
+                inbox::Inbox::show(&mut self.inbox, ui, &self.root, &self.profile)
+            })
+            .inner;
+        if let Some((path, expected)) = selected {
+            if self.local_ocr && !self.profile.is_empty() {
+                self.import_with(
+                    vec![path],
+                    self.snapshot.settings.endpoint.clone(),
+                    false,
+                    expected,
+                );
+            } else {
+                self.import(vec![path]);
+            }
+        }
+        ui.separator();
         ui.heading("Needs review");
         let docs: Vec<_> = self
             .snapshot
@@ -448,6 +484,10 @@ impl App {
         };
         ui.heading(&d.file_name);
         ui.label(format!("{:?} · revision {}", d.kind, d.revision));
+        if let Some(ocr) = &d.ocr {
+            inbox::reading_status(ui, ocr);
+            ui.small("Compare every suggestion with the original. Dates use YYYY-MM-DD.");
+        }
         let editable = d.status == ReviewStatus::Review;
         ui.add_enabled_ui(editable && !self.busy, |ui| {
             let template = self
@@ -456,7 +496,7 @@ impl App {
                 .iter()
                 .find(|t| t.id == d.template_id);
             for (key, field) in &mut d.fields {
-                let label = if key == "document_number" && d.kind != DocumentKind::EArchive {
+                let label = if key == "document_number" && d.kind == DocumentKind::ZReport {
                     "Z number".into()
                 } else {
                     template
@@ -464,7 +504,33 @@ impl App {
                         .cloned()
                         .unwrap_or_else(|| key.clone())
                 };
-                ui.label(label);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(label);
+                    if let Some(item) = d
+                        .ocr
+                        .as_ref()
+                        .and_then(|o| o.candidates.iter().find(|s| &s.field == key))
+                    {
+                        ui.small(format!(
+                            "{} · line {}",
+                            if item.second_read {
+                                "RapidOCR"
+                            } else {
+                                "First read"
+                            },
+                            item.line
+                        ))
+                        .on_hover_text(&item.evidence);
+                        if field.needs_review
+                            && !field.text().is_empty()
+                            && ui.small_button("Verified").clicked()
+                        {
+                            field.needs_review = false;
+                            self.dirty = true;
+                            self.ack.remove(key);
+                        }
+                    }
+                });
                 let (changed, focused, region) = edit_field(ui, field, key != "direction");
                 self.dirty |= changed;
                 if focused {
@@ -473,6 +539,17 @@ impl App {
             }
             ui.separator();
             ui.heading("Taxes");
+            if let Some(tax) = d
+                .ocr
+                .as_ref()
+                .and_then(|o| o.candidates.iter().find(|s| s.field == "tax_total"))
+            {
+                ui.label(format!(
+                    "VAT suggestion {} · line {}. Enter individual tax rows below.",
+                    tax.value, tax.line
+                ))
+                .on_hover_text(&tax.evidence);
+            }
             self.dirty |= ui
                 .checkbox(
                     &mut d.merge_taxes,
@@ -811,9 +888,22 @@ impl App {
                 self.send(Job::Backup);
             }
         });
-        ui.collapsing("Local llama.cpp setup",|ui|{ui.label("The companion fatrocu-server downloads verified CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers.");ui.horizontal(|ui|{if ui.add_enabled(!self.busy,egui::Button::new("Install local model")).clicked(){self.send(Job::SetupServer);}
-if ui.add_enabled(!self.busy,egui::Button::new("Start model")).clicked(){self.send(Job::StartServer);}
-if ui.add_enabled(!self.busy,egui::Button::new("Stop model")).clicked(){self.send(Job::StopServer);}});});
+        if cfg!(windows) {
+            ui.collapsing("Local llama.cpp setup", |ui| {
+                ui.label("The companion fatrocu-server downloads the CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers.");
+                ui.horizontal(|ui| {
+                    for (label, job) in [
+                        ("Install local model", Job::SetupServer),
+                        ("Start model", Job::StartServer),
+                        ("Stop model", Job::StopServer),
+                    ] {
+                        if ui.add_enabled(!self.busy, egui::Button::new(label)).clicked() {
+                            self.send(job);
+                        }
+                    }
+                });
+            });
+        }
         ui.collapsing("Custom template editor", |ui| {
             ui.label("Start from a built-in family and add named scalar fields.");
             ui.horizontal(|ui| {
@@ -858,6 +948,9 @@ if ui.add_enabled(!self.busy,egui::Button::new("Stop model")).clicked(){self.sen
                 self.send(Job::Template(self.template_draft.clone()));
             }
         });
+        if !cfg!(windows) {
+            return;
+        }
         ui.separator();
         if ui
             .add_enabled(!self.busy, egui::Button::new("Check for updates"))
@@ -976,7 +1069,7 @@ impl eframe::App for App {
                             && let (Some(files), Some(endpoint)) =
                                 (self.pending_files.take(), self.consent_endpoint.take())
                         {
-                            self.import_with(files, endpoint, true);
+                            self.import_with(files, endpoint, true, None);
                         }
                         if ui.button("Cancel").clicked() {
                             self.pending_files = None;
