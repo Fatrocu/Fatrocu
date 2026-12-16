@@ -1,12 +1,21 @@
-# Fatrocu Desktop 3.1
+# Fatrocu Desktop
 
-Native Windows and Linux Rust application using egui/eframe 0.37. Document extraction, validation, taxpayer direction, storage, approval and exports are owned by the shared fatrocu_core library in the sibling fatrocu-cli repository. There is no Tauri, web frontend or dependency on a CLI installed on PATH.
+Review receipts and Z reports beside their originals. Watch one local folder per taxpayer, correct the suggested fields, and export only the records you approve.
 
-## Local OCR pilot
+[Download 3.1.0-beta.2](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0-beta.2) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://fatrocu.github.io/fatrocu-docs/desktop/#demo) · [Release notes](docs/releases/3.1.0-beta.2.md)
 
-On Windows x64, extract the complete test archive to a local directory outside Git. Run **Fatrocu.cmd**. This selects the bundled Turkish Tesseract data and Latin RapidOCR model for this process, and skips the startup update check. This archive is an unsigned pilot. It does not include the optional model server, Poppler or updater.
+[![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://fatrocu.github.io/fatrocu-docs/desktop/#demo)
 
-On Linux, follow the build instructions below and start `fatrocu`. Both platforms use the same review flow.
+## Choose your download
+
+| System | First run |
+| --- | --- |
+| Windows x86_64 | Extract the whole ZIP. Run **Fatrocu.cmd** to select both included OCR engines. |
+| Linux x86_64 | Extract the tarball. Run **./fatrocu**. Install the [local OCR dependencies](#linux) separately. |
+
+This unsigned preview uses the same Rust core as [Fatrocu CLI](https://github.com/Fatrocu/fatrocu-cli). Start with the [synthetic examples](https://fatrocu.github.io/fatrocu-docs/inbox/). Real-data accuracy validation remains pending.
+
+## Try a receipt
 
 1. In Settings create a test taxpayer, then choose that profile on Upload.
 2. Leave **Local OCR drafts** on. Choose OKC and either Receipt or Z report. Start with a single-page synthetic PNG or JPEG. Local image import does not require an endpoint.
@@ -54,11 +63,9 @@ Originals and records live in application data until deletion. FATROCU_DATA_DIR 
 
 Telemetry preference defaults to enabled, but package contents and purge behavior remain undecided. Collection, upload and purge are deferred; the UI says so explicitly.
 
-## Releases and current gates
+## Updates
 
-Startup release checks are asynchronous; Settings / About provides Check for updates. Stable releases come from Fatrocu/Fatrocu on GitHub. Release notes and version are shown before the user chooses Update. The helper verifies GitHub's SHA-256 digest and the independently confirmed publisher certificate, stages files, closes the desktop, installs with rollback and relaunches. User data stays outside the replaceable installation. The project publisher identity and signed installation validation remain pending; missing trust causes a safe refusal. See the core repository's docs/releases.md for the portable ZIP contract.
-
-Windows native UI validation exercised Upload, source/field review, correction, individual approval, Approved actions and a JSON export using isolated synthetic data. Core tests cover all three output formats. Real Standard model installation and local API connectivity were also exercised. **Extraction benchmark: NOT RUN (dataset pending)**. No feature PR opens until both private template gates pass, and no PR is merged.
+Use the release page for unsigned previews. Desktop update controls and the local companion manager are Windows-only. The OCR pilot skips automatic checks when launched with Fatrocu.cmd. Back up your data before testing a new version.
 
 ## Local Inbox preview
 On Upload, select a taxpayer and choose **Watch local folder**. While the application is open, the watcher checks top-level file names, timestamps and sizes every five seconds. Changes trigger a local scan. Labels indicate file history and possible visual similarity only. Use Stop watching to end monitoring. Check the selected taxpayer and template before importing any supported source. Inbox does not add extraction templates for unsupported documents. Standard remote consent and human approval still apply.
