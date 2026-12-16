@@ -1,6 +1,9 @@
 use eframe::egui;
 
 pub fn reading_status(ui: &mut egui::Ui, review: &ocr::Review) {
+    if let Some(kind) = review.detected_kind {
+        ui.label(format!("Detected type · {kind:?}"));
+    }
     if let Some(warning) = &review.image_warning {
         ui.colored_label(ui.visuals().warn_fg_color, warning);
     }
@@ -127,9 +130,7 @@ impl Reading {
                                     )
                                     .selectable(true),
                                 );
-                                if candidate.second_read {
-                                    ui.small("RapidOCR");
-                                }
+                                confidence(ui, candidate);
                                 ui.small(format!(
                                     "Line {} · {}",
                                     candidate.line, candidate.evidence
@@ -340,5 +341,24 @@ impl Inbox {
             }
         }
         import
+    }
+}
+
+pub fn confidence(ui: &mut egui::Ui, item: &ocr::Candidate) {
+    if let Some(score) = item.confidence {
+        let engine = if item.second_read {
+            "RapidOCR"
+        } else {
+            "Tesseract"
+        };
+        let label = format!("{engine} {score}/100");
+        let response = if score < 85 {
+            ui.colored_label(ui.visuals().warn_fg_color, label)
+        } else {
+            ui.small(label)
+        };
+        response.on_hover_text("Recognition score for the original suggestion. It does not verify the field or any edits.");
+    } else {
+        ui.small("Unscored");
     }
 }

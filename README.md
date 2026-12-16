@@ -25,6 +25,14 @@ This unsigned preview uses the same Rust core as [Fatrocu CLI](https://github.co
 
 The pilot workflow builds the exact core pin, checks downloaded engine files by SHA-256 and exercises a synthetic receipt and Z report in a temporary workspace. It tests first and second readings, reload, duplicates, approval guards and three exports, then opens the native window. It does not simulate a human clicking every control or validate an import to third-party accounting software.
 
+## Mixed documents (development build)
+
+On Upload, choose OKC, leave **Local OCR drafts** enabled and select **Detect type per file**. Choose multiple images or single-page PDFs for one taxpayer. Review finished drafts while the next file runs. Pause and cancel apply between files. Pending work is lost when the app closes.
+
+If detection fails, check **Import errors** and retry just that file with a better photo or select the type manually. Review shows the detected type, printed line and engine score when available. The score describes the original reading, even after an edit. Inspect conflicts and enter individual VAT rows from the source.
+
+For an optional vision model, choose the type manually and turn off **Local OCR drafts**. Check the configured endpoint and transfer disclosure before proceeding. Local OCR does not send images to a model automatically.
+
 ## Linux
 
 Use a recent Rust toolchain with Wayland or X11 (including `libxkbcommon-x11-0` on Ubuntu), a Vulkan driver, and an XDG portal for file selection. For local image OCR install Tesseract with Turkish language data. For selective region checks, follow the [core runtime instructions](https://github.com/Fatrocu/fatrocu-cli#readme) and set `FATROCU_RAPID_DIR` before starting the app. Without that runtime the app reports Tesseract-only mode. No Windows updater or companion process runs on Linux.

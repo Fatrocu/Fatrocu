@@ -52,6 +52,7 @@ struct App {
     merge: bool,
     no_model: bool,
     local_ocr: bool,
+    detect_okc: bool,
     settings: Settings,
     profile_name: String,
     profile_tax_id: String,
@@ -124,6 +125,7 @@ impl App {
             merge: true,
             no_model: false,
             local_ocr: true,
+            detect_okc: false,
             settings,
             profile_name: String::new(),
             profile_tax_id: String::new(),
@@ -280,12 +282,24 @@ impl App {
             self.merge,
             !self.local_ocr && !self.no_model,
         );
+        let detect = local && self.detect_okc && kind != DocumentKind::EArchive;
         match batch::Batch::start(
             files,
             profile.legal_name.clone(),
             self.tx.clone(),
             move |file| {
-                let mut draft = if local && fatrocu_core::ocr::supported(file) {
+                let mut draft = if detect {
+                    anyhow::ensure!(
+                        fatrocu_core::ocr::supported(file),
+                        "Automatic type detection requires an image or single-page PDF"
+                    );
+                    fatrocu_core::ocr::draft_detected(
+                        file,
+                        &profile,
+                        &template,
+                        expected.as_deref(),
+                    )?
+                } else if local && fatrocu_core::ocr::supported(file) {
                     fatrocu_core::ocr::draft(file, &profile, &template, kind, expected.as_deref())?
                 } else {
                     fatrocu_core::extraction::extract(
@@ -369,11 +383,23 @@ impl App {
                 }
             });
         if self.kind != DocumentKind::EArchive {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.kind, DocumentKind::Receipt, "Receipt");
-                ui.selectable_value(&mut self.kind, DocumentKind::ZReport, "Z report");
-                ui.selectable_value(&mut self.kind, DocumentKind::Utts, "UTTS / fuel slip");
-            });
+            if self.local_ocr {
+                ui.checkbox(
+                    &mut self.detect_okc,
+                    "Detect type per file · receipt, Z report or fuel slip",
+                );
+            }
+            if self.local_ocr && self.detect_okc {
+                ui.small(
+                    "Images and single-page PDFs only. Retry uncertain files with a manual type.",
+                );
+            } else {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.kind, DocumentKind::Receipt, "Receipt");
+                    ui.selectable_value(&mut self.kind, DocumentKind::ZReport, "Z report");
+                    ui.selectable_value(&mut self.kind, DocumentKind::Utts, "UTTS / fuel slip");
+                });
+            }
         }
         ui.checkbox(
             &mut self.merge,
@@ -534,6 +560,9 @@ impl App {
         ui.label(format!("{:?} · revision {}", d.kind, d.revision));
         if let Some(ocr) = &d.ocr {
             inbox::reading_status(ui, ocr);
+            if ocr.detected_kind.is_some_and(|kind| kind != d.kind) {
+                ui.colored_label(ui.visuals().warn_fg_color,"Detected type differs from the selected type. Check the original before approving.");
+            }
             ui.small("Compare every suggestion with the original. Dates use YYYY-MM-DD.");
         }
         let editable = d.status == ReviewStatus::Review;
@@ -559,16 +588,9 @@ impl App {
                         .as_ref()
                         .and_then(|o| o.candidates.iter().find(|s| &s.field == key))
                     {
-                        ui.small(format!(
-                            "{} · line {}",
-                            if item.second_read {
-                                "RapidOCR"
-                            } else {
-                                "First read"
-                            },
-                            item.line
-                        ))
-                        .on_hover_text(&item.evidence);
+                        inbox::confidence(ui, item);
+                        ui.small(format!("{} · line {}", item.value, item.line))
+                            .on_hover_text(&item.evidence);
                         if field.needs_review
                             && !field.text().is_empty()
                             && ui.small_button("Verified").clicked()
@@ -592,6 +614,7 @@ impl App {
                 .as_ref()
                 .and_then(|o| o.candidates.iter().find(|s| s.field == "tax_total"))
             {
+                inbox::confidence(ui, tax);
                 ui.label(format!(
                     "VAT suggestion {} · line {}. Enter individual tax rows below.",
                     tax.value, tax.line
