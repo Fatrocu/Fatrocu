@@ -2,9 +2,15 @@
 
 Review receipts and Z reports beside their originals. Watch one local folder per taxpayer, correct the suggested fields, and export only the records you approve.
 
-[Download 3.1.0-beta.3](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0-beta.3) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://fatrocu.github.io/fatrocu-docs/desktop/#demo) · [Release notes](docs/releases/3.1.0-beta.3.md)
+[Download 3.1.0-beta.4](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0-beta.4) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://fatrocu.github.io/fatrocu-docs/desktop/#demo) · [Release notes](docs/releases/3.1.0-beta.4.md)
 
 [![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://fatrocu.github.io/fatrocu-docs/desktop/#demo)
+
+## Recover an interrupted import
+
+Local OCR and parser batches save a private queue in the workspace after fingerprinting the selected files. If the app closes mid-batch, check the taxpayer and pending files on restart. **Resume** skips saved job IDs and rejects changed inputs. **Discard pending** removes the journal without deleting originals or saved records. Model-assisted imports require a new manual request. Keep the source files in place and avoid modifying the workspace with another process during import.
+
+Backups contain saved records and their retained originals. They exclude unfinished imports. Restore a trusted backup with `fatrocu-cli restore BACKUP NEW_DIRECTORY` and inspect the restored workspace before switching. The destination must be new.
 
 ## Assistant
 
@@ -20,7 +26,7 @@ The app starts in Turkish. Switch between **TR** and **EN** at the top right. Th
 
 **Mutabakat / Reconciliation** compares saved records for the taxpayer selected on Documents. Choose a month (YYYY-MM). Open or drop a single UTF-8 ledger CSV in this tab for a read-only comparison. The file stays on your device. Disconnect removes it from the comparison. The mapping preview shows recognized columns.
 
-Use one row per document, with the taxpayer ID on every row. See [CSV columns and examples](https://github.com/Fatrocu/fatrocu-cli/blob/3.1.0-beta.3/README.md#reconcile-a-month). This is a normalized ledger format, not a connection to accounting software. A per-tax-line export must be grouped first.
+Use one row per document, with the taxpayer ID on every row. See [CSV columns and examples](https://github.com/Fatrocu/fatrocu-cli/blob/3.1.0-beta.4/README.md#reconcile-a-month). This is a normalized ledger format, not a connection to accounting software. A per-tax-line export must be grouped first.
 
 Check both sources for potential duplicates, amount differences or taxpayer mismatches. Verify the device serial and number on each Z report before relying on possible gaps. Counters can restart. Missing or unreadable fields can prevent matching. Undated documents are outside the month filter.
 
