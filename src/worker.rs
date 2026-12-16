@@ -97,7 +97,7 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                     Job::PickFiles => {
                         let files = rfd::FileDialog::new()
                             .add_filter(
-                                "Documents",
+                                crate::language::tr("Documents"),
                                 &["pdf", "png", "jpg", "jpeg", "xml", "html", "htm", "txt"],
                             )
                             .pick_files()
@@ -186,8 +186,9 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                                 .map(|id| store.document(id))
                                 .collect::<Result<Vec<_>>>()?;
                             export::export(&documents, format, &path)?;
-                            return Ok(format!(
+                            return Ok(local_format!(
                                 "Exported {} documents to {}",
+                                "{} belge aktarıldı · {}",
                                 documents.len(),
                                 path.display()
                             ));
@@ -195,7 +196,9 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                     }
                     Job::Backup => {
                         if let Some(parent) = rfd::FileDialog::new()
-                            .set_title("Choose a parent folder for a new backup")
+                            .set_title(crate::language::tr(
+                                "Choose a parent folder for a new backup",
+                            ))
                             .pick_folder()
                         {
                             let name = format!(

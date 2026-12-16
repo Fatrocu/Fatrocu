@@ -6,6 +6,12 @@ Review receipts and Z reports beside their originals. Watch one local folder per
 
 [![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://fatrocu.github.io/fatrocu-docs/desktop/#demo)
 
+## Development branch
+
+The development build starts in Turkish. Switch between **TR** and **EN** at the top right. The preference is saved locally for this workspace. On Documents, select a taxpayer and template, then open Reading options for OCR and model settings.
+
+**Mutabakat / Reconciliation** compares saved drafts and approved records for the selected taxpayer. It shows exact file copies, e-Archive invoices where neither party matches the taxpayer, and possible repeats sharing a type, seller tax ID, date and document number. Comparable totals that differ in the same currency get a separate warning. Open either source to review it. Checks do not merge, approve, block or delete documents. Incomplete identifiers can prevent matching. No external ledger is connected.
+
 ## Choose your download
 
 | System | First run |

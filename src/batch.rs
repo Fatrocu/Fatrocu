@@ -1,3 +1,4 @@
+use crate::language::tr;
 use crate::worker::Job;
 use eframe::egui;
 use fatrocu_core::model::Document;
@@ -77,8 +78,9 @@ impl Batch {
                 self.imported += 1;
             }
             Err(e) => self.errors.push(format!(
-                "{}: {e:#}",
-                path.file_name().unwrap_or_default().to_string_lossy()
+                "{}: {}",
+                path.file_name().unwrap_or_default().to_string_lossy(),
+                tr(&format!("{e:#}"))
             )),
         }
     }
@@ -88,14 +90,19 @@ impl Batch {
         }
         ui.horizontal_wrapped(|ui| {
             ui.strong(&self.taxpayer);
-            ui.label(format!(
+            ui.label(local_format!(
                 "{} imported · {} pending · {} failed",
+                "{} aktarıldı · {} bekliyor · {} hata",
                 self.imported,
                 self.pending.len(),
                 self.errors.len()
             ));
             if self.cancelled > 0 {
-                ui.label(format!("{} cancelled", self.cancelled));
+                ui.label(local_format!(
+                    "{} cancelled",
+                    "{} iptal edildi",
+                    self.cancelled
+                ));
             }
             if let Some(path) = &self.current {
                 ui.spinner();
@@ -104,27 +111,27 @@ impl Batch {
             if !self.pending.is_empty() {
                 if ui
                     .button(if self.paused {
-                        "Resume"
+                        tr("Resume")
                     } else if self.current.is_some() {
-                        "Pause after file"
+                        tr("Pause after file")
                     } else {
-                        "Pause"
+                        tr("Pause")
                     })
                     .clicked()
                 {
                     self.paused = !self.paused;
                     self.advance();
                 }
-                if ui.button("Cancel pending").clicked() {
+                if ui.button(tr("Cancel pending")).clicked() {
                     self.cancel();
                 }
             }
-            if !self.active() && ui.button("Dismiss").clicked() {
+            if !self.active() && ui.button(tr("Dismiss")).clicked() {
                 *self = Self::default();
             }
         });
         if !self.errors.is_empty() {
-            ui.collapsing("Import errors", |ui| {
+            ui.collapsing(tr("Import errors"), |ui| {
                 egui::ScrollArea::vertical().max_height(90.).show(ui, |ui| {
                     for error in &self.errors {
                         ui.label(error);
