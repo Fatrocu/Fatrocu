@@ -1,7 +1,7 @@
 name: Windows OCR pilot
 on:
   push:
-    branches: [codex/inbox-quality]
+    branches: [codex/inbox-quality, codex/release-3.1.0-beta.2]
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,3 +56,38 @@ jobs:
           path: ${{ runner.temp }}/pilot/
           if-no-files-found: error
           retention-days: 7
+
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Fatrocu
+      - run: echo "CORE_REVISION=$(cat Fatrocu/core-revision.txt)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          repository: Fatrocu/fatrocu-cli
+          path: fatrocu-cli
+          ref: ${{ env.CORE_REVISION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build, package and exercise the archived Linux desktop
+        working-directory: Fatrocu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool mesa-vulkan-drivers libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2
+          cargo build --locked --release
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          name="fatrocu-desktop-$version-linux-x86_64-unsigned"
+          mkdir -p "$name" dist
+          cp target/release/fatrocu LICENSE README.md "docs/releases/$version.md" "$name/"
+          printf 'Desktop %s\nCore %s\n' "$GITHUB_SHA" "$CORE_REVISION" > "$name/SOURCES.txt"
+          tar czf "dist/$name.tar.gz" "$name"
+          tar xzf "dist/$name.tar.gz" -C "$RUNNER_TEMP"
+          xvfb-run -a -s "-screen 0 1440x900x24" bash scripts/check-linux.sh "$RUNNER_TEMP/$name/fatrocu"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fatrocu-Desktop-Linux-x64
+          path: Fatrocu/dist/*.tar.gz
+          if-no-files-found: error
