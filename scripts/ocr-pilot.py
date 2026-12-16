@@ -106,7 +106,7 @@ subprocess.run(
 shutil.copy(root / "LICENSE", out / "LICENSE.txt")
 shutil.copy(root / "scripts/START.txt", out)
 (out / "SOURCES.txt").write_text(
-    "Unsigned OCR pilot\nDesktop "
+    "Unsigned desktop package\nDesktop "
     + os.environ["GITHUB_SHA"]
     + "\nCore "
     + pin

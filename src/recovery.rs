@@ -140,14 +140,8 @@ impl Queue {
         let mut batch = Batch::start(files, p.legal_name.clone(), tx, move |path| {
             let (id, hash) = items.next().context("Missing import job")?;
             let hash = hash.context("Source unavailable or changed")?;
-            let mut d = if detect {
-                ensure!(
-                    fatrocu_core::ocr::supported(path),
-                    "Automatic type detection requires an image or single-page PDF"
-                );
-                fatrocu_core::ocr::draft_detected(path, &p, &t, Some(&hash))?
-            } else if local && fatrocu_core::ocr::supported(path) {
-                fatrocu_core::ocr::draft(path, &p, &t, kind, Some(&hash))?
+            let mut d = if local {
+                fatrocu_core::invoice::local(path, &p, &t, kind, detect, Some(&hash))?
             } else {
                 fatrocu_core::extraction::extract(
                     path,

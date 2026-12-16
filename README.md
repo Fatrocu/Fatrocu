@@ -1,10 +1,10 @@
 # Fatrocu Desktop
 
-Review receipts and Z reports beside their originals. Watch one local folder per taxpayer, correct the suggested fields, and export only the records you approve.
+Review invoices, receipts, fuel slips and Z reports beside their originals. Watch one local folder per taxpayer, correct the suggested fields, and export only the records you approve.
 
-[Download 3.1.0-beta.4](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0-beta.4) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://fatrocu.github.io/fatrocu-docs/desktop/#demo) · [Release notes](docs/releases/3.1.0-beta.4.md)
+[Download 3.1.0](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4) · [Release notes](docs/releases/3.1.0.md)
 
-[![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://fatrocu.github.io/fatrocu-docs/desktop/#demo)
+[![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4)
 
 ## Recover an interrupted import
 
@@ -13,6 +13,10 @@ Local OCR and parser batches save a private queue in the workspace after fingerp
 Backups contain saved records and their retained originals. They exclude unfinished imports. Restore a trusted backup with `fatrocu-cli restore BACKUP NEW_DIRECTORY` and inspect the restored workspace before switching. The destination must be new.
 
 ## Assistant
+
+Start offline or select **Continue with ChatGPT** to sign in via the browser. Choose chat or model-assisted checks and authorize each online request. Keep client information out of prompts. The last chat exchange can be included explicitly. Scoped history and named checks live locally in SQLite.
+
+Use **Skills** to save a supported task as a shortcut. **Back up and inspect folder** is built in. Select one taxpayer and grant a single folder once. The assistant only gets a verified inventory after local SQLite or ZIP backup. Skills cannot execute code or browse the filesystem. See [storage and privacy](docs/releases/3.1.0.md).
 
 Open **Asistan / Assistant**. Select taxpayers and a month, then check Z report gaps and unreadable receipts. Allow drafts to generate a separate editable request per taxpayer. Select a source to review the original. Copy edits before changing the task or data.
 
@@ -26,7 +30,7 @@ The app starts in Turkish. Switch between **TR** and **EN** at the top right. Th
 
 **Mutabakat / Reconciliation** compares saved records for the taxpayer selected on Documents. Choose a month (YYYY-MM). Open or drop a single UTF-8 ledger CSV in this tab for a read-only comparison. The file stays on your device. Disconnect removes it from the comparison. The mapping preview shows recognized columns.
 
-Use one row per document, with the taxpayer ID on every row. See [CSV columns and examples](https://github.com/Fatrocu/fatrocu-cli/blob/3.1.0-beta.4/README.md#reconcile-a-month). This is a normalized ledger format, not a connection to accounting software. A per-tax-line export must be grouped first.
+Use one row per document, with the taxpayer ID on every row. See [CSV columns and examples](https://github.com/Fatrocu/fatrocu-cli/blob/3.1.0/README.md#reconcile-a-month). This is a normalized ledger format, not a connection to accounting software. A per-tax-line export must be grouped first.
 
 Check both sources for potential duplicates, amount differences or taxpayer mismatches. Verify the device serial and number on each Z report before relying on possible gaps. Counters can restart. Missing or unreadable fields can prevent matching. Undated documents are outside the month filter.
 
@@ -39,12 +43,12 @@ Check both sources for potential duplicates, amount differences or taxpayer mism
 | Windows x86_64 | Extract the whole ZIP. Run **Fatrocu.cmd** to select both included OCR engines. |
 | Linux x86_64 | Extract the tarball. Run **./fatrocu**. Install the [local OCR dependencies](#linux) separately. |
 
-This unsigned preview uses the same Rust core as [Fatrocu CLI](https://github.com/Fatrocu/fatrocu-cli). Start with the [synthetic examples](https://fatrocu.github.io/fatrocu-docs/inbox/). Real-data accuracy validation remains pending.
+This unsigned package uses the same Rust core as [Fatrocu CLI](https://github.com/Fatrocu/fatrocu-cli). Start with the [synthetic examples](https://fatrocu.github.io/fatrocu-docs/inbox/). Real-data accuracy validation remains pending.
 
 ## Try a receipt
 
 1. In Settings create a test taxpayer, then choose that profile on Upload.
-2. Leave **Local OCR drafts** on. Choose OKC and either Receipt or Z report. Start with a single-page synthetic PNG or JPEG. Local image import does not require an endpoint.
+2. Leave **Local OCR drafts** on. Select Auto. Start with a single-page synthetic PNG or JPEG. Local image import does not require an endpoint.
 3. In Inbox use **Read text** for a temporary preview or **Import** to retain a draft. A duplicate file for the same profile is refused. The batch summary is independent of approvals.
 4. Compare each proposed value with the original. Check the second-read status, correct disagreements by hand, and verify the printed date and total. Below 85, the image warning leaves the editable draft blank. Review the original VAT breakdown even if the aggregate is legible.
 5. Save corrections and resume later or approve that individual document. Export only approved records. A failed approval leaves the current revision available for correction.
@@ -53,7 +57,7 @@ The pilot workflow builds the exact core pin, checks downloaded engine files by 
 
 ## Mixed documents
 
-On Upload, choose OKC, leave **Local OCR drafts** enabled and select **Detect type per file**. Choose multiple images or single-page PDFs for one taxpayer. Review finished drafts while the next file runs. Pause and cancel apply between files. Pending work is lost when the app closes.
+Under Documents choose **Auto**. Drop UBL Invoice XML or invoice PDFs for local review. Scans use the first page. Choose multiple images or single-page PDFs for one taxpayer. Review finished drafts while the next file runs. Pause and cancel apply between files. Recover unfinished local work at restart.
 
 If detection fails, check **Import errors** and retry just that file with a better photo or select the type manually. Review shows the detected type, printed line and engine score when available. The score describes the original reading, even after an edit. Inspect conflicts and enter individual VAT rows from the source.
 
@@ -99,7 +103,7 @@ Telemetry preference defaults to enabled, but package contents and purge behavio
 
 ## Updates
 
-Use the release page for unsigned previews. Desktop update controls and the local companion manager are Windows-only. The OCR pilot skips automatic checks when launched with Fatrocu.cmd. Back up your data before testing a new version.
+Use the release page for manual downloads. Desktop update controls and the local companion manager are Windows-only. The OCR pilot skips automatic checks when launched with Fatrocu.cmd. Back up your data before testing a new version.
 
 ## Local Inbox preview
 On Upload, select a taxpayer and choose **Watch local folder**. While the application is open, the watcher checks top-level file names, timestamps and sizes every five seconds. Changes trigger a local scan. Labels indicate file history and possible visual similarity only. Use Stop watching to end monitoring. Check the selected taxpayer and template before importing any supported source. Inbox does not add extraction templates for unsupported documents. Standard remote consent and human approval still apply.

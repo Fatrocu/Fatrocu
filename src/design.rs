@@ -1,15 +1,15 @@
 use crate::{App, Page, language, tr};
 use eframe::egui::{self, Color32, FontId, RichText, Stroke, TextStyle, vec2};
 
-const MINT: Color32 = Color32::from_rgb(117, 239, 176);
-const INK: Color32 = Color32::from_rgb(16, 20, 23);
-const SURFACE: Color32 = Color32::from_rgb(25, 31, 35);
+const MINT: Color32 = Color32::from_rgb(127, 233, 188);
+const INK: Color32 = Color32::from_rgb(15, 18, 21);
+const SURFACE: Color32 = Color32::from_rgb(24, 29, 33);
 
 pub fn setup(ctx: &egui::Context) -> egui::TextureHandle {
     ctx.set_theme(egui::Theme::Dark);
     ctx.global_style_mut(|style| {
         style.spacing.item_spacing = vec2(10., 8.);
-        style.spacing.button_padding = vec2(12., 6.);
+        style.spacing.button_padding = vec2(13., 6.);
         style.spacing.interact_size.y = 28.;
         style.spacing.combo_width = 180.;
         for (key, size) in [
@@ -38,7 +38,7 @@ pub fn setup(ctx: &egui::Context) -> egui::TextureHandle {
             &mut v.widgets.inactive,
             &mut v.widgets.hovered,
         ] {
-            w.corner_radius = 7.into();
+            w.corner_radius = 9.into();
         }
     });
     let img = image::load_from_memory(include_bytes!("mark.png"))
