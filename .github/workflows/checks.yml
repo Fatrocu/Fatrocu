@@ -21,7 +21,6 @@ jobs:
         shell: pwsh
         run: |
           "CORE_REVISION=$(Get-Content Fatrocu/core-revision.txt)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "SERVER_REVISION=$(Get-Content Fatrocu/server-revision.txt)" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/checkout@v4
         with:
           repository: Fatrocu/fatrocu-cli

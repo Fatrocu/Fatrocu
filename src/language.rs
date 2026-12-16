@@ -131,6 +131,9 @@ pub fn tr(s: &str) -> &str {
         "Select" => "Seç",
         "Rename using name above" => "Yukarıdaki adı kullan",
         "Delete unused profile" => "Kullanılmayan profili sil",
+        "For local models, start your provider separately. Save its URL and model ID before testing." => {
+            "Yerel model için sağlayıcıyı ayrı başlat. Kayıtlı bağlantıyı sınamadan önce adresi ve model kimliğini kaydet."
+        }
         "Model API endpoint (HTTP/OpenAI compatible)" => "Model API adresi",
         "Model ID" => "Model kimliği",
         "Credential environment variable name (leave blank for local use)" => {
@@ -142,15 +145,8 @@ pub fn tr(s: &str) -> &str {
             "Henüz kullanım verisi toplanmıyor, yüklenmiyor veya silinmiyor."
         }
         "Save settings" => "Ayarları kaydet",
-        "Check model connection" => "Bağlantıyı sına",
+        "Check saved endpoint" => "Kayıtlı bağlantıyı sına",
         "Back up local data" => "Yerel verileri yedekle",
-        "Local llama.cpp setup" => "Yerel llama.cpp kurulumu",
-        "The companion fatrocu-server downloads the CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers." => {
-            "fatrocu-server CPU çalışma ortamını, Qwen modelini ve görsel bileşeni indirir. Varsayılan erişim yereldir. Ağ erişimi için terminaldeki gelişmiş kurulumu kullan."
-        }
-        "Install local model" => "Yerel modeli kur",
-        "Start model" => "Modeli başlat",
-        "Stop model" => "Modeli durdur",
         "Custom template editor" => "Şablon düzenleyici",
         "Start from a built-in family and add named scalar fields." => {
             "Hazır şablon seç ve yeni alanları adlandır."
@@ -243,7 +239,6 @@ pub fn tr(s: &str) -> &str {
         }
         "Model connection is healthy" => "Model bağlantısı çalışıyor",
         "You are using the latest stable release" => "En son kararlı sürümü kullanıyorsun",
-        "Model server stopped" => "Model durduruldu",
         "Document number" => "Belge numarası",
         "Gross total" => "Genel toplam",
         "Currency" => "Para birimi",

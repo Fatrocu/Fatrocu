@@ -9,7 +9,6 @@ use fatrocu_core::{
 };
 use std::{
     path::PathBuf,
-    process::{Child, Command},
     sync::mpsc::{Receiver, Sender},
 };
 
@@ -53,9 +52,6 @@ pub enum Job {
     ConnectionCheck,
     CheckUpdate,
     InstallUpdate(Release),
-    SetupServer,
-    StartServer,
-    StopServer,
 }
 pub enum Event {
     Prepared(Box<crate::recovery::Queue>, bool),
@@ -76,7 +72,6 @@ pub enum Event {
     },
     Update(Release),
     Close,
-    Message(String),
 }
 pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sender<Event>) {
     std::thread::spawn(move || {
@@ -96,7 +91,6 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
             Err(e) => send(Event::Error(e.to_string())),
             Ok(None) => {}
         }
-        let mut server: Option<Child> = None;
         for job in jobs {
             let result = (|| -> Result<String> {
                 match job {
@@ -274,38 +268,6 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                         )?;
                         send(Event::Close);
                     }
-                    Job::SetupServer => {
-                        let executable = companion_server()?;
-                        send(Event::Message("Downloading and verifying llama.cpp, the model and projector. This can take several minutes.".into()));
-                        let mut command = Command::new(executable);
-                        command.args(["setup", "--no-start"]);
-                        hide(&mut command);
-                        ensure!(
-                            command.status()?.success(),
-                            "Local model setup failed; use fatrocu-server setup in a terminal for details"
-                        );
-                    }
-                    Job::StartServer => {
-                        ensure!(
-                            server
-                                .as_mut()
-                                .is_none_or(|s| s.try_wait().ok().flatten().is_some()),
-                            "Model server is already running"
-                        );
-                        let mut command = Command::new(companion_server()?);
-                        command.arg("start");
-                        hide(&mut command);
-                        server = Some(command.spawn()?);
-                        return Ok(
-                            "Model server started; check connection after it has loaded".into()
-                        );
-                    }
-                    Job::StopServer => {
-                        if let Some(mut child) = server.take() {
-                            stop_server(&mut child);
-                        }
-                        return Ok("Model server stopped".into());
-                    }
                 }
                 Ok("Saved".into())
             })();
@@ -318,23 +280,7 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                 Err(e) => send(Event::Error(format!("{e:#}"))),
             }
         }
-        if let Some(mut child) = server {
-            stop_server(&mut child);
-        }
     });
-}
-fn stop_server(child: &mut Child) {
-    #[cfg(windows)]
-    {
-        if child.try_wait().ok().flatten().is_none() {
-            let mut command = Command::new("taskkill.exe");
-            command.args(["/PID", &child.id().to_string(), "/T", "/F"]);
-            hide(&mut command);
-            let _ = command.status();
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 fn snapshot(store: &Store) -> Result<Snapshot> {
     Ok(Snapshot {
@@ -343,24 +289,4 @@ fn snapshot(store: &Store) -> Result<Snapshot> {
         documents: store.documents()?,
         settings: store.settings()?,
     })
-}
-fn hide(command: &mut Command) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    let _ = command;
-}
-fn companion_server() -> Result<PathBuf> {
-    let exe = std::env::current_exe()?;
-    let path = exe
-        .parent()
-        .context("Missing executable directory")?
-        .join("fatrocu-server.exe");
-    ensure!(
-        path.is_file(),
-        "Place fatrocu-server.exe beside the desktop executable, or run fatrocu-server setup separately"
-    );
-    Ok(path)
 }
