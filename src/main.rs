@@ -1,6 +1,5 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#[cfg(not(windows))]
-compile_error!("Fatrocu desktop is supported on Windows only. Use fatrocu-cli on Linux.");
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod inbox;
 mod worker;
 use eframe::egui;
@@ -82,7 +81,8 @@ impl App {
         let context = cc.egui_ctx.clone();
         let data_root = root.clone();
         std::thread::spawn(move || {
-            if std::env::var_os("FATROCU_NO_UPDATE_CHECK").is_none()
+            if cfg!(windows)
+                && std::env::var_os("FATROCU_NO_UPDATE_CHECK").is_none()
                 && let Ok(release) = update::check("Fatrocu", &root.join("updates"), false)
                 && update::newer(&release, env!("CARGO_PKG_VERSION")).unwrap_or(false)
             {
@@ -888,9 +888,22 @@ impl App {
                 self.send(Job::Backup);
             }
         });
-        ui.collapsing("Local llama.cpp setup",|ui|{ui.label("The companion fatrocu-server downloads verified CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers.");ui.horizontal(|ui|{if ui.add_enabled(!self.busy,egui::Button::new("Install local model")).clicked(){self.send(Job::SetupServer);}
-if ui.add_enabled(!self.busy,egui::Button::new("Start model")).clicked(){self.send(Job::StartServer);}
-if ui.add_enabled(!self.busy,egui::Button::new("Stop model")).clicked(){self.send(Job::StopServer);}});});
+        if cfg!(windows) {
+            ui.collapsing("Local llama.cpp setup", |ui| {
+                ui.label("The companion fatrocu-server downloads the CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers.");
+                ui.horizontal(|ui| {
+                    for (label, job) in [
+                        ("Install local model", Job::SetupServer),
+                        ("Start model", Job::StartServer),
+                        ("Stop model", Job::StopServer),
+                    ] {
+                        if ui.add_enabled(!self.busy, egui::Button::new(label)).clicked() {
+                            self.send(job);
+                        }
+                    }
+                });
+            });
+        }
         ui.collapsing("Custom template editor", |ui| {
             ui.label("Start from a built-in family and add named scalar fields.");
             ui.horizontal(|ui| {
@@ -935,6 +948,9 @@ if ui.add_enabled(!self.busy,egui::Button::new("Stop model")).clicked(){self.sen
                 self.send(Job::Template(self.template_draft.clone()));
             }
         });
+        if !cfg!(windows) {
+            return;
+        }
         ui.separator();
         if ui
             .add_enabled(!self.busy, egui::Button::new("Check for updates"))

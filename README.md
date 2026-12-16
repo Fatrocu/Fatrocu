@@ -1,10 +1,12 @@
 # Fatrocu Desktop 3.1
 
-Native Windows Rust application using egui/eframe 0.37. Document extraction, validation, taxpayer direction, storage, approval and exports are owned by the shared fatrocu_core library in the sibling fatrocu-cli repository. There is no Tauri, web frontend or dependency on a CLI installed on PATH.
+Native Windows and Linux Rust application using egui/eframe 0.37. Document extraction, validation, taxpayer direction, storage, approval and exports are owned by the shared fatrocu_core library in the sibling fatrocu-cli repository. There is no Tauri, web frontend or dependency on a CLI installed on PATH.
 
-## Local OCR pilot for Windows x64
+## Local OCR pilot
 
-Extract the complete test archive to a local directory outside Git. Run **Fatrocu.cmd**. This selects the bundled Turkish Tesseract data and Latin RapidOCR model for this process, and skips the startup update check. This archive is an unsigned pilot. It does not include the optional model server, Poppler or updater.
+On Windows x64, extract the complete test archive to a local directory outside Git. Run **Fatrocu.cmd**. This selects the bundled Turkish Tesseract data and Latin RapidOCR model for this process, and skips the startup update check. This archive is an unsigned pilot. It does not include the optional model server, Poppler or updater.
+
+On Linux, follow the build instructions below and start `fatrocu`. Both platforms use the same review flow.
 
 1. In Settings create a test taxpayer, then choose that profile on Upload.
 2. Leave **Local OCR drafts** on. Choose OKC and either Receipt or Z report. Start with a single-page synthetic PNG or JPEG. Local image import does not require an endpoint.
@@ -14,9 +16,15 @@ Extract the complete test archive to a local directory outside Git. Run **Fatroc
 
 The pilot workflow builds the exact core pin, checks downloaded engine files by SHA-256 and exercises a synthetic receipt and Z report in a temporary workspace. It tests first and second readings, reload, duplicates, approval guards and three exports, then opens the native window. It does not simulate a human clicking every control or validate an import to third-party accounting software.
 
+## Linux
+
+Use a recent Rust toolchain with Wayland or X11, a Vulkan driver, and an XDG portal for file selection. For local image OCR install Tesseract with Turkish language data. For selective region checks, follow the [core runtime instructions](https://github.com/Fatrocu/fatrocu-cli#readme) and set `FATROCU_RAPID_DIR` before starting the app. Without that runtime the app reports Tesseract-only mode. No Windows updater or companion process runs on Linux.
+
+On NixOS, `nix-shell` in the desktop checkout supplies the native libraries, Tesseract, Poppler and build tools. Use a directory outside Git for the Inbox and data. Set `FATROCU_DATA_DIR` to a fresh directory for an isolated trial.
+
 ## Build
 
-Keep Fatrocu, fatrocu-cli and fatrocu-server as sibling repository checkouts. Use the exact core revision in core-revision.txt and the server revision in server-revision.txt. Then:
+Keep Fatrocu and fatrocu-cli as sibling checkouts. Use the exact core revision in core-revision.txt. The optional Windows companion uses server-revision.txt. Then run
 
 ```text
 cargo build --locked
@@ -25,9 +33,9 @@ cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-The supported desktop platform is Windows. PDF rendering requires Poppler pdftoppm on PATH; PDF text extraction is built into the Rust core. Optional pdftotext adds exact source-word coordinates. PNG/JPEG previews require no helper. The learning example in the parent workspace uses the same pinned eframe version and interaction APIs.
+PDF rendering requires Poppler pdftoppm on PATH; PDF text extraction is built into the Rust core. Optional pdftotext adds exact source-word coordinates. PNG/JPEG previews require no helper. The learning example in the parent workspace uses the same pinned eframe version and interaction APIs.
 
-For integrated model management, build fatrocu-server.exe and place it next to fatrocu.exe. The signed production package also includes fatrocu-updater.exe built from fatrocu-cli. The desktop directly links the core; the CLI executable is unnecessary. Local model setup downloads the runtime, default Qwen model and visual projector outside the installation. The model starts with loopback access only. Advanced models and hosting are available through the server terminal onboarding.
+On Windows, for integrated model management, build fatrocu-server.exe and place it next to fatrocu.exe. The signed production package also includes fatrocu-updater.exe built from fatrocu-cli. The desktop directly links the core; the CLI executable is unnecessary. Local model setup downloads the runtime, default Qwen model and visual projector outside the installation. The model starts with loopback access only. Advanced models and hosting are available through the server terminal onboarding.
 
 ## Workflow
 
