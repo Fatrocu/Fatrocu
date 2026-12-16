@@ -1,6 +1,17 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod language;
+use language::tr;
+macro_rules! local_format {
+    ($en:literal, $tr:literal, $($args:tt)*) => {
+        if crate::language::turkish() {format!($tr,$($args)*)} else {format!($en,$($args)*)}
+    };
+}
+mod assistant;
+mod batch;
+mod design;
 mod inbox;
+mod matching;
 mod worker;
 use eframe::egui;
 use fatrocu_core::{
@@ -30,11 +41,16 @@ fn main() -> eframe::Result {
 enum Page {
     #[default]
     Dashboard,
+    Reconcile,
+    Agent,
     Review,
     Approved,
     Settings,
 }
 struct App {
+    agent: assistant::State,
+    matching: matching::Workspace,
+    logo: egui::TextureHandle,
     inbox: Option<inbox::Inbox>,
     root: PathBuf,
     page: Page,
@@ -44,12 +60,14 @@ struct App {
     status: String,
     error: String,
     busy: bool,
+    batch: batch::Batch,
     profile: String,
     template: String,
     kind: DocumentKind,
     merge: bool,
     no_model: bool,
     local_ocr: bool,
+    detect_okc: bool,
     settings: Settings,
     profile_name: String,
     profile_tax_id: String,
@@ -77,6 +95,7 @@ impl App {
         let (events, rx) = mpsc::channel();
         let root = fatrocu_core::storage::default_data_dir()
             .unwrap_or_else(|_| PathBuf::from("Fatrocu-data"));
+        language::load(&root);
         worker::start(root.clone(), cc.egui_ctx.clone(), jobs, events.clone());
         let context = cc.egui_ctx.clone();
         let data_root = root.clone();
@@ -97,6 +116,9 @@ impl App {
         template_draft.name = "Custom invoice".into();
         template_draft.builtin = false;
         Self {
+            agent: Default::default(),
+            matching: Default::default(),
+            logo: design::setup(&cc.egui_ctx),
             page: Page::Dashboard,
             inbox: None,
             root: data_root,
@@ -115,12 +137,14 @@ impl App {
                 String::new()
             },
             busy: true,
+            batch: batch::Batch::default(),
             profile: String::new(),
             template: "okc".into(),
             kind: DocumentKind::Receipt,
             merge: true,
             no_model: false,
             local_ocr: true,
+            detect_okc: false,
             settings,
             profile_name: String::new(),
             profile_tax_id: String::new(),
@@ -155,8 +179,30 @@ impl App {
     fn events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
+                Event::Imported(result) => {
+                    self.agent.invalidate();
+                    self.matching.invalidate();
+                    self.batch.finish(*result, &mut self.snapshot.documents);
+                }
+                Event::Ledger(profile, ledger) => {
+                    self.busy = false;
+                    self.status = "Ready".into();
+                    if profile == self.profile
+                        && let Some((name, ledger)) = ledger
+                    {
+                        self.agent.invalidate();
+                        self.matching.set_ledger(profile, name, ledger);
+                    }
+                }
                 Event::Snapshot(snapshot, message) => {
                     self.busy = false;
+                    if self.snapshot.settings.endpoint.url != snapshot.settings.endpoint.url
+                        || self.snapshot.settings.endpoint.model != snapshot.settings.endpoint.model
+                        || self.snapshot.settings.endpoint.protocol
+                            != snapshot.settings.endpoint.protocol
+                    {
+                        self.agent.invalidate();
+                    }
                     self.settings = snapshot.settings.clone();
                     if !snapshot.profiles.iter().any(|p| p.id == self.profile) {
                         self.profile = snapshot
@@ -183,6 +229,12 @@ impl App {
                             self.editing = None;
                         }
                     }
+                    if self.snapshot.documents != snapshot.documents
+                        || self.snapshot.profiles != snapshot.profiles
+                    {
+                        self.agent.invalidate();
+                        self.matching.invalidate();
+                    }
                     self.snapshot = *snapshot;
                     self.status = message;
                 }
@@ -192,7 +244,10 @@ impl App {
                 }
                 Event::Files(files) => {
                     self.busy = false;
-                    self.import(files);
+                    self.status = "Ready".into();
+                    if !files.is_empty() {
+                        self.import(files);
+                    }
                 }
                 Event::Preview {
                     id,
@@ -247,18 +302,71 @@ impl App {
         consent: bool,
         expected: Option<String>,
     ) {
-        self.send(Job::Import {
+        let Some(profile) = self
+            .snapshot
+            .profiles
+            .iter()
+            .find(|p| p.id == self.profile)
+            .cloned()
+        else {
+            self.error = "Select a taxpayer first.".into();
+            return;
+        };
+        let Some(template) = self
+            .snapshot
+            .templates
+            .iter()
+            .find(|t| t.id == self.template)
+            .cloned()
+        else {
+            self.error = "Select a template first.".into();
+            return;
+        };
+        let (local, kind, merge, use_model) = (
+            self.local_ocr,
+            self.kind,
+            self.merge,
+            !self.local_ocr && !self.no_model,
+        );
+        let detect = local && self.detect_okc && kind != DocumentKind::EArchive;
+        match batch::Batch::start(
             files,
-            profile: self.profile.clone(),
-            template: self.template.clone(),
-            kind: self.kind,
-            merge: self.merge,
-            no_model: self.no_model,
-            local_ocr: self.local_ocr,
-            expected,
-            endpoint,
-            consent,
-        });
+            profile.legal_name.clone(),
+            self.tx.clone(),
+            move |file| {
+                let mut draft = if detect {
+                    anyhow::ensure!(
+                        fatrocu_core::ocr::supported(file),
+                        "Automatic type detection requires an image or single-page PDF"
+                    );
+                    fatrocu_core::ocr::draft_detected(
+                        file,
+                        &profile,
+                        &template,
+                        expected.as_deref(),
+                    )?
+                } else if local && fatrocu_core::ocr::supported(file) {
+                    fatrocu_core::ocr::draft(file, &profile, &template, kind, expected.as_deref())?
+                } else {
+                    fatrocu_core::extraction::extract(
+                        file, &profile, &template, kind, &endpoint, consent, use_model,
+                    )?
+                };
+                draft.merge_taxes = merge;
+                Ok(draft)
+            },
+        ) {
+            Ok(batch) => {
+                self.batch = batch;
+                self.batch.advance();
+                self.error.clear();
+                self.status = "Ready".into();
+            }
+            Err(e) => self.error = format!("Cannot start import: {e}"),
+        }
+    }
+    fn can_import(&self) -> bool {
+        !self.busy && !self.batch.active() && self.pending_files.is_none()
     }
     fn open_review(&mut self, d: Document) {
         if self.dirty {
@@ -278,89 +386,124 @@ impl App {
         self.send(Job::Preview { id, page: 1 });
     }
     fn dashboard(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Import documents");
-        ui.label(
-            "Choose a taxpayer and template, extract, then review each document before export.",
-        );
-        ui.add_space(16.0);
-        egui::ComboBox::from_label("Taxpayer")
-            .selected_text(
-                self.snapshot
-                    .profiles
-                    .iter()
-                    .find(|p| p.id == self.profile)
-                    .map(|p| p.legal_name.as_str())
-                    .unwrap_or("Select a profile"),
-            )
-            .show_ui(ui, |ui| {
-                for p in &self.snapshot.profiles {
-                    ui.selectable_value(
-                        &mut self.profile,
-                        p.id.clone(),
-                        format!("{} · {}", p.legal_name, p.tax_id),
+        ui.heading(tr("Import documents"));
+        ui.add_space(4.);
+        ui.horizontal_wrapped(|ui| {
+            ui.weak(tr("Taxpayer"));
+            egui::ComboBox::from_id_salt("Taxpayer")
+                .selected_text(
+                    self.snapshot
+                        .profiles
+                        .iter()
+                        .find(|p| p.id == self.profile)
+                        .map(|p| p.legal_name.as_str())
+                        .unwrap_or(tr("Select a profile")),
+                )
+                .show_ui(ui, |ui| {
+                    for p in &self.snapshot.profiles {
+                        ui.selectable_value(
+                            &mut self.profile,
+                            p.id.clone(),
+                            format!("{} · {}", p.legal_name, p.tax_id),
+                        );
+                    }
+                });
+            ui.weak(tr("Template"));
+            egui::ComboBox::from_id_salt("Template")
+                .selected_text(
+                    self.snapshot
+                        .templates
+                        .iter()
+                        .find(|t| t.id == self.template)
+                        .map(|t| if t.builtin { tr(&t.name) } else { &t.name })
+                        .unwrap_or(tr("Select a template")),
+                )
+                .show_ui(ui, |ui| {
+                    for t in &self.snapshot.templates {
+                        if ui
+                            .selectable_value(
+                                &mut self.template,
+                                t.id.clone(),
+                                if t.builtin { tr(&t.name) } else { &t.name },
+                            )
+                            .clicked()
+                        {
+                            self.kind = t.family;
+                        }
+                    }
+                });
+            if ui.button(tr("New taxpayer")).clicked() {
+                self.page = Page::Settings;
+            }
+        });
+        if self.kind != DocumentKind::EArchive {
+            ui.horizontal_wrapped(|ui| {
+                if self.local_ocr {
+                    ui.checkbox(
+                        &mut self.detect_okc,
+                        tr("Detect type per file · receipt, Z report or fuel slip"),
                     );
                 }
-            });
-        egui::ComboBox::from_label("Template")
-            .selected_text(
-                self.snapshot
-                    .templates
-                    .iter()
-                    .find(|t| t.id == self.template)
-                    .map(|t| t.name.as_str())
-                    .unwrap_or("Select a template"),
-            )
-            .show_ui(ui, |ui| {
-                for t in &self.snapshot.templates {
-                    if ui
-                        .selectable_value(&mut self.template, t.id.clone(), &t.name)
-                        .clicked()
-                    {
-                        self.kind = t.family;
-                    }
+                if self.local_ocr && self.detect_okc {
+                    ui.small(
+                        tr("Images and single-page PDFs only. Retry uncertain files with a manual type."),
+                    );
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.kind, DocumentKind::Receipt, tr("Receipt"));
+                        ui.selectable_value(&mut self.kind, DocumentKind::ZReport, tr("Z report"));
+                        ui.selectable_value(&mut self.kind, DocumentKind::Utts, tr("UTTS / fuel slip"));
+                    });
                 }
             });
-        if self.kind != DocumentKind::EArchive {
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.kind, DocumentKind::Receipt, "Receipt");
-                ui.selectable_value(&mut self.kind, DocumentKind::ZReport, "Z report");
-                ui.selectable_value(&mut self.kind, DocumentKind::Utts, "UTTS / fuel slip");
-            });
         }
-        ui.checkbox(
-            &mut self.merge,
-            "Merge tax rows with the same type and rate",
-        );
-        ui.checkbox(&mut self.local_ocr, "Local OCR drafts");
-        if self.local_ocr {
-            ui.small("Images and single-page PDFs use this device. Other formats use local parsers. Nothing is sent to a model endpoint.");
-        } else {
+        ui.collapsing(tr("Reading options"), |ui| {
             ui.checkbox(
-                &mut self.no_model,
-                "Manual / deterministic import without model inference",
+                &mut self.merge,
+                tr("Merge tax rows with the same type and rate"),
+            );
+            ui.checkbox(&mut self.local_ocr, tr("Local OCR drafts"));
+            if self.local_ocr {
+                ui.small(tr("Images and single-page PDFs use this device. Other formats use local parsers. Nothing is sent to a model endpoint."));
+            } else {
+                ui.checkbox(
+                    &mut self.no_model,
+                    tr("Manual / deterministic import without model inference"),
+                );
+            }
+        });
+        if !self.local_ocr && !self.no_model {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                format!(
+                    "{} · {}",
+                    tr("Model enabled"),
+                    self.snapshot.settings.endpoint.model
+                ),
             );
         }
-        ui.add_space(12.0);
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.set_min_height(150.0);
+        ui.add_space(6.);
+        design::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.vertical_centered(|ui| {
-                ui.add_space(20.0);
-                ui.heading("Drop PDF, XML, HTML, JPG or PNG files here");
-                ui.label(
-                    "Original files and work records stay on this device until you delete them.",
-                );
+                ui.add_space(6.0);
+                ui.heading(tr("Drop PDF, XML, HTML, JPG or PNG files here"));
+                ui.weak("PDF   ·   XML   ·   HTML   ·   JPG   ·   PNG");
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("Choose documents"))
+                    .add_enabled(
+                        self.can_import() && !self.profile.is_empty(),
+                        design::primary(tr("Choose documents")),
+                    )
                     .clicked()
                 {
                     self.send(Job::PickFiles);
                 }
-                ui.add_space(20.0);
+                ui.add_space(6.0);
             });
         });
         ui.add_space(20.0);
         let selected = ui
-            .add_enabled_ui(!self.busy, |ui| {
+            .add_enabled_ui(self.can_import(), |ui| {
                 inbox::Inbox::show(&mut self.inbox, ui, &self.root, &self.profile)
             })
             .inner;
@@ -377,37 +520,65 @@ impl App {
             }
         }
         ui.separator();
-        ui.heading("Needs review");
-        let docs: Vec<_> = self
+        self.queue(ui);
+    }
+    fn queue(&mut self, ui: &mut egui::Ui) {
+        ui.heading(tr("Needs review"));
+        let mut docs = self
             .snapshot
             .documents
             .iter()
             .filter(|d| d.profile_id == self.profile && d.status == ReviewStatus::Review)
-            .cloned()
-            .collect();
-        if docs.is_empty() {
-            ui.label("No documents waiting for review.");
+            .peekable();
+        if docs.peek().is_none() {
+            ui.weak(tr("No documents waiting for review."));
+            return;
         }
-        for d in docs {
-            ui.horizontal(|ui| {
-                ui.label(&d.file_name);
-                ui.label(format!("{} review issues", d.issues().len()));
-                if ui
-                    .add_enabled(!self.busy, egui::Button::new("Review"))
-                    .clicked()
-                {
-                    self.open_review(d);
+        let mut open = None;
+        let width = (ui.available_width() - 495.).clamp(150., 490.);
+        egui::Grid::new("queue")
+            .num_columns(6)
+            .min_row_height(35.)
+            .spacing([18., 5.])
+            .striped(true)
+            .show(ui, |ui| {
+                for header in ["File", "Type", "Date", "Total", "Checks", ""] {
+                    ui.weak(tr(header));
+                }
+                ui.end_row();
+                for d in docs {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(width, 30.),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.add(egui::Label::new(&d.file_name).truncate())
+                                .on_hover_text(&d.file_name);
+                        },
+                    );
+                    ui.label(language::kind(d.kind));
+                    ui.label(d.value("date"));
+                    ui.strong(d.value("gross_total"));
+                    ui.weak(d.issues().len().to_string());
+                    if ui
+                        .add_enabled(!self.busy, egui::Button::new(tr("Review")))
+                        .clicked()
+                    {
+                        open = Some(d.clone());
+                    }
+                    ui.end_row();
                 }
             });
+        if let Some(d) = open {
+            self.open_review(d);
         }
     }
     fn source_panel(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Source document");
+        ui.heading(tr("Source document"));
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(
                     !self.busy && self.preview_page > 1,
-                    egui::Button::new("Previous page"),
+                    egui::Button::new(tr("Previous page")),
                 )
                 .clicked()
             {
@@ -420,14 +591,16 @@ impl App {
                     });
                 }
             }
-            ui.label(format!(
+            ui.label(local_format!(
                 "Page {} of {}",
-                self.preview_page, self.preview_pages
+                "Sayfa {} / {}",
+                self.preview_page,
+                self.preview_pages
             ));
             if ui
                 .add_enabled(
                     !self.busy && self.preview_page < self.preview_pages,
-                    egui::Button::new("Next page"),
+                    egui::Button::new(tr("Next page")),
                 )
                 .clicked()
             {
@@ -470,23 +643,45 @@ impl App {
             } else if !self.source_text.is_empty() {
                 ui.add(egui::Label::new(&self.source_text).selectable(true));
             } else {
-                ui.label("Loading preview. PDF preview requires Poppler (pdftoppm) on PATH.");
+                ui.label(tr(
+                    "Loading preview. PDF preview requires Poppler (pdftoppm) on PATH.",
+                ));
             }
         });
         if self.selected_region.is_none() {
-            ui.label("No source coordinates were extracted for the selected field.");
+            ui.label(tr(
+                "No source coordinates were extracted for the selected field.",
+            ));
         }
     }
     fn review(&mut self, ui: &mut egui::Ui) {
         let Some(mut d) = self.editing.take() else {
-            ui.label("Select a document from Upload or Approved.");
+            self.queue(ui);
             return;
         };
+        if ui
+            .add_enabled(
+                !self.dirty && !self.busy,
+                egui::Button::new(tr("All pending documents")),
+            )
+            .clicked()
+        {
+            ui.ctx().request_repaint();
+            return;
+        }
         ui.heading(&d.file_name);
-        ui.label(format!("{:?} · revision {}", d.kind, d.revision));
+        if let Some(profile) = self.snapshot.profiles.iter().find(|p| p.id == d.profile_id) {
+            ui.weak(&profile.legal_name);
+        }
+        ui.label(format!("{} · v{}", language::kind(d.kind), d.revision));
         if let Some(ocr) = &d.ocr {
             inbox::reading_status(ui, ocr);
-            ui.small("Compare every suggestion with the original. Dates use YYYY-MM-DD.");
+            if ocr.detected_kind.is_some_and(|kind| kind != d.kind) {
+                ui.colored_label(ui.visuals().warn_fg_color,tr("Detected type differs from the selected type. Check the original before approving."));
+            }
+            ui.small(tr(
+                "Compare every suggestion with the original. Dates use YYYY-MM-DD.",
+            ));
         }
         let editable = d.status == ReviewStatus::Review;
         ui.add_enabled_ui(editable && !self.busy, |ui| {
@@ -495,9 +690,16 @@ impl App {
                 .templates
                 .iter()
                 .find(|t| t.id == d.template_id);
+            if d.kind == DocumentKind::ZReport {
+                ui.label(tr("Device serial"));
+                self.dirty |= ui.text_edit_singleline(&mut d.device_serial).changed();
+                ui.weak(tr(
+                    "Confirm the device serial on the source before checking the sequence.",
+                ));
+            }
             for (key, field) in &mut d.fields {
                 let label = if key == "document_number" && d.kind == DocumentKind::ZReport {
-                    "Z number".into()
+                    tr("Z number").into()
                 } else {
                     template
                         .and_then(|t| t.fields.get(key))
@@ -505,25 +707,27 @@ impl App {
                         .unwrap_or_else(|| key.clone())
                 };
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(label);
+                    ui.label(if template.is_some_and(|t| t.builtin) {
+                        tr(&label)
+                    } else {
+                        &label
+                    });
                     if let Some(item) = d
                         .ocr
                         .as_ref()
                         .and_then(|o| o.candidates.iter().find(|s| &s.field == key))
                     {
-                        ui.small(format!(
+                        inbox::confidence(ui, item);
+                        ui.small(local_format!(
                             "{} · line {}",
-                            if item.second_read {
-                                "RapidOCR"
-                            } else {
-                                "First read"
-                            },
+                            "{} · satır {}",
+                            item.value,
                             item.line
                         ))
                         .on_hover_text(&item.evidence);
                         if field.needs_review
                             && !field.text().is_empty()
-                            && ui.small_button("Verified").clicked()
+                            && ui.small_button(tr("Verified")).clicked()
                         {
                             field.needs_review = false;
                             self.dirty = true;
@@ -531,53 +735,60 @@ impl App {
                         }
                     }
                 });
-                let (changed, focused, region) = edit_field(ui, field, key != "direction");
+                if key == "direction" {
+                    ui.weak(tr(field.text()));
+                    continue;
+                }
+                let (changed, focused, region) = edit_field(ui, field);
                 self.dirty |= changed;
                 if focused {
                     self.selected_region = region;
                 }
             }
             ui.separator();
-            ui.heading("Taxes");
+            ui.heading(tr("Taxes"));
             if let Some(tax) = d
                 .ocr
                 .as_ref()
                 .and_then(|o| o.candidates.iter().find(|s| s.field == "tax_total"))
             {
-                ui.label(format!(
+                inbox::confidence(ui, tax);
+                ui.label(local_format!(
                     "VAT suggestion {} · line {}. Enter individual tax rows below.",
-                    tax.value, tax.line
+                    "KDV önerisi {} · satır {}. Vergi satırlarını ayrı ayrı gir.",
+                    tax.value,
+                    tax.line
                 ))
                 .on_hover_text(&tax.evidence);
             }
             self.dirty |= ui
                 .checkbox(
                     &mut d.merge_taxes,
-                    "Merge same-type, same-rate rows in export",
+                    tr("Merge same-type, same-rate rows in export"),
                 )
                 .changed();
-            ui.label(
+            ui.label(tr(
                 "Edit original source rows below; changing the merge view never discards them.",
-            );
+            ));
             let mut remove = None;
             for (i, tax) in d.taxes.iter_mut().enumerate() {
                 ui.push_id(i, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(format!("Row {}", i + 1));
-                        if ui.button("Remove row").clicked() {
+                        ui.label(local_format!("Row {}", "Satır {}", i + 1));
+                        if ui.button(tr("Remove row")).clicked() {
                             remove = Some(i);
                             self.dirty = true;
                         }
                     });
                     for (label, field) in [
-                        ("Tax type", &mut tax.tax_type),
-                        ("Rate", &mut tax.rate),
-                        ("Base", &mut tax.base),
-                        ("Amount", &mut tax.amount),
+                        (tr("Tax type"), &mut tax.tax_type),
+                        (tr("Rate"), &mut tax.rate),
+                        (tr("Base"), &mut tax.base),
+                        (tr("Amount"), &mut tax.amount),
                     ] {
                         ui.horizontal(|ui| {
                             ui.label(label);
-                            let (changed, focused, region) = edit_field(ui, field, true);
+                            let (changed, focused, region) = edit_field(ui, field);
                             self.dirty |= changed;
                             if focused {
                                 self.selected_region = region;
@@ -590,7 +801,7 @@ impl App {
             if let Some(i) = remove {
                 d.taxes.remove(i);
             }
-            if ui.button("Add tax row").clicked() {
+            if ui.button(tr("Add tax row")).clicked() {
                 d.taxes.push(TaxRow {
                     tax_type: Field::new(None),
                     rate: Field::new(None),
@@ -602,10 +813,15 @@ impl App {
             if d.merge_taxes {
                 match d.tax_view() {
                     Ok(rows) => {
-                        ui.label(format!("Merged export contains {} tax rows", rows.len()));
+                        ui.label(local_format!(
+                            "Merged export contains {} tax rows",
+                            "Birleştirmeden sonra {} vergi satırı",
+                            rows.len()
+                        ));
                         for tax in rows {
-                            ui.label(format!(
+                            ui.label(local_format!(
                                 "{} · {}% · base {} · tax {}",
+                                "{} · %{} · matrah {} · vergi {}",
                                 tax.tax_type.text(),
                                 tax.rate.text(),
                                 tax.base.text(),
@@ -627,7 +843,12 @@ impl App {
                     if ui
                         .checkbox(
                             &mut accepted,
-                            format!("Acknowledge {}: {}", issue.path, issue.message),
+                            local_format!(
+                                "Acknowledge {}: {}",
+                                "{} için uyarıyı kabul et · {}",
+                                tr(&issue.path),
+                                tr(&issue.message)
+                            ),
                         )
                         .changed()
                     {
@@ -640,13 +861,13 @@ impl App {
                 } else {
                     ui.colored_label(
                         egui::Color32::RED,
-                        format!("{}: {}", issue.path, issue.message),
+                        format!("{}: {}", tr(&issue.path), tr(&issue.message)),
                     );
                 }
             }
             ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("Save corrections"))
+                    .add_enabled(!self.busy, egui::Button::new(tr("Save corrections")))
                     .clicked()
                 {
                     self.send(Job::Review(d.clone()));
@@ -654,7 +875,7 @@ impl App {
                 if ui
                     .add_enabled(
                         !self.busy,
-                        egui::Button::new("Save and approve this document"),
+                        egui::Button::new(tr("Save and approve this document")),
                     )
                     .clicked()
                 {
@@ -662,16 +883,16 @@ impl App {
                 }
             });
         } else {
-            ui.label("Approved");
+            ui.label(tr("Approved"));
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Send back to review"))
+                .add_enabled(!self.busy, egui::Button::new(tr("Send back to review")))
                 .clicked()
             {
                 self.send(Job::Reopen(d.id.clone(), d.revision));
             }
         }
         if ui
-            .add_enabled(!self.busy, egui::Button::new("Delete this document"))
+            .add_enabled(!self.busy, egui::Button::new(tr("Delete this document")))
             .clicked()
         {
             self.delete_confirmation = Some((d.id.clone(), d.revision));
@@ -690,7 +911,7 @@ impl App {
         self.editing = Some(d);
     }
     fn approved(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Approved documents");
+        ui.heading(tr("Approved documents"));
         let docs: Vec<_> = self
             .snapshot
             .documents
@@ -700,10 +921,10 @@ impl App {
             .collect();
         self.selected.retain(|id| docs.iter().any(|d| d.id == *id));
         ui.horizontal(|ui| {
-            if ui.button("Select all").clicked() {
+            if ui.button(tr("Select all")).clicked() {
                 self.selected = docs.iter().map(|d| d.id.clone()).collect();
             }
-            if ui.button("Clear selection").clicked() {
+            if ui.button(tr("Clear selection")).clicked() {
                 self.selected.clear();
             }
         });
@@ -724,19 +945,19 @@ impl App {
                     }
                 }
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("View"))
+                    .add_enabled(!self.busy, egui::Button::new(tr("View")))
                     .clicked()
                 {
                     self.open_review(d.clone());
                 }
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("Back to review"))
+                    .add_enabled(!self.busy, egui::Button::new(tr("Back to review")))
                     .clicked()
                 {
                     self.send(Job::Reopen(d.id.clone(), d.revision));
                 }
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("Delete"))
+                    .add_enabled(!self.busy, egui::Button::new(tr("Delete")))
                     .clicked()
                 {
                     self.delete_confirmation = Some((d.id, d.revision));
@@ -747,8 +968,9 @@ impl App {
         if ui
             .add_enabled(
                 !self.busy && !self.selected.is_empty(),
-                egui::Button::new(format!(
+                egui::Button::new(local_format!(
                     "Export selected ({})",
+                    "Seçilenleri aktar ({})",
                     self.snapshot.settings.default_export
                 )),
             )
@@ -762,9 +984,9 @@ impl App {
         }
         ui.horizontal(|ui| {
             for (name, format) in [
-                ("Export Excel", ExportFormat::Xlsx),
-                ("Export CSV", ExportFormat::Csv),
-                ("Export JSON", ExportFormat::Json),
+                (tr("Export Excel"), ExportFormat::Xlsx),
+                (tr("Export CSV"), ExportFormat::Csv),
+                (tr("Export JSON"), ExportFormat::Json),
             ] {
                 if ui
                     .add_enabled(
@@ -782,13 +1004,13 @@ impl App {
         });
     }
     fn settings(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Settings / About");
+        ui.heading(tr("Settings / About"));
         ui.horizontal(|ui| {
-            ui.label("Provider protocol");
+            ui.label(tr("Provider protocol"));
             ui.selectable_value(
                 &mut self.settings.endpoint.protocol,
                 fatrocu_core::inference::Protocol::OpenAiCompatible,
-                "OpenAI compatible",
+                tr("OpenAI compatible"),
             );
             ui.selectable_value(
                 &mut self.settings.endpoint.protocol,
@@ -796,49 +1018,57 @@ impl App {
                 "Claude Messages",
             );
         });
-        ui.label("Fatrocu 3.1 · local document workspace");
-        ui.collapsing("Taxpayer profiles", |ui| {
-            ui.label("Legal name");
-            ui.text_edit_singleline(&mut self.profile_name);
-            ui.label("VKN/TCKN");
-            ui.text_edit_singleline(&mut self.profile_tax_id);
-            if ui
-                .add_enabled(!self.busy, egui::Button::new("Create taxpayer"))
-                .clicked()
-            {
-                self.send(Job::Profile {
-                    name: self.profile_name.clone(),
-                    tax_id: self.profile_tax_id.clone(),
-                });
-            }
-            for p in self.snapshot.profiles.clone() {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{} · {}", p.legal_name, p.tax_id));
-                    if ui.button("Select").clicked() {
-                        self.profile = p.id.clone();
-                    }
-                    if ui
-                        .add_enabled(!self.busy, egui::Button::new("Rename using name above"))
-                        .clicked()
-                    {
-                        self.send(Job::RenameProfile {
-                            id: p.id.clone(),
-                            name: self.profile_name.clone(),
-                        });
-                    }
-                    if ui
-                        .add_enabled(!self.busy, egui::Button::new("Delete unused profile"))
-                        .clicked()
-                    {
-                        self.send(Job::DeleteProfile(p.id));
-                    }
-                });
-            }
-        });
+        ui.label(tr("Fatrocu 3.1 · local document workspace"));
+        egui::CollapsingHeader::new(tr("Taxpayer profiles"))
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.label(tr("Legal name"));
+                ui.text_edit_singleline(&mut self.profile_name);
+                ui.label("VKN/TCKN");
+                ui.text_edit_singleline(&mut self.profile_tax_id);
+                if ui
+                    .add_enabled(!self.busy, egui::Button::new(tr("Create taxpayer")))
+                    .clicked()
+                {
+                    self.send(Job::Profile {
+                        name: self.profile_name.clone(),
+                        tax_id: self.profile_tax_id.clone(),
+                    });
+                }
+                for p in self.snapshot.profiles.clone() {
+                    ui.horizontal(|ui| {
+                        ui.label(format!("{} · {}", p.legal_name, p.tax_id));
+                        if ui.button(tr("Select")).clicked() {
+                            self.profile = p.id.clone();
+                        }
+                        if ui
+                            .add_enabled(
+                                !self.busy,
+                                egui::Button::new(tr("Rename using name above")),
+                            )
+                            .clicked()
+                        {
+                            self.send(Job::RenameProfile {
+                                id: p.id.clone(),
+                                name: self.profile_name.clone(),
+                            });
+                        }
+                        if ui
+                            .add_enabled(
+                                self.can_import(),
+                                egui::Button::new(tr("Delete unused profile")),
+                            )
+                            .clicked()
+                        {
+                            self.send(Job::DeleteProfile(p.id));
+                        }
+                    });
+                }
+            });
         ui.separator();
-        ui.label("Model API endpoint (HTTP/OpenAI compatible)");
+        ui.label(tr("Model API endpoint (HTTP/OpenAI compatible)"));
         ui.text_edit_singleline(&mut self.settings.endpoint.url);
-        ui.label("Model ID");
+        ui.label(tr("Model ID"));
         ui.text_edit_singleline(&mut self.settings.endpoint.model);
         let mut key = self
             .settings
@@ -846,17 +1076,19 @@ impl App {
             .api_key_env
             .clone()
             .unwrap_or_default();
-        ui.label("Credential environment variable name (leave blank for local use)");
+        ui.label(tr(
+            "Credential environment variable name (leave blank for local use)",
+        ));
         if ui.text_edit_singleline(&mut key).changed() {
             self.settings.endpoint.api_key_env = if key.is_empty() { None } else { Some(key) };
         }
         if self.settings.endpoint.is_remote() {
             ui.colored_label(
                 egui::Color32::from_rgb(200, 100, 20),
-                self.settings.endpoint.disclosure(),
+                language::disclosure(&self.settings.endpoint),
             );
         }
-        egui::ComboBox::from_label("Default export")
+        egui::ComboBox::from_label(tr("Default export"))
             .selected_text(&self.settings.default_export)
             .show_ui(ui, |ui| {
                 for format in ["xlsx", "csv", "json"] {
@@ -865,37 +1097,37 @@ impl App {
             });
         ui.checkbox(
             &mut self.settings.telemetry_enabled,
-            "Enable local telemetry preference",
+            tr("Enable local telemetry preference"),
         );
-        ui.label("Telemetry package collection is pending the contents/deletion policy decision. No package is collected, uploaded or deleted.");
+        ui.label(tr("Telemetry package collection is pending the contents/deletion policy decision. No package is collected, uploaded or deleted."));
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Save settings"))
+                .add_enabled(!self.busy, egui::Button::new(tr("Save settings")))
                 .clicked()
             {
                 self.send(Job::Settings(self.settings.clone()));
             }
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Check model connection"))
+                .add_enabled(!self.busy, egui::Button::new(tr("Check model connection")))
                 .clicked()
             {
                 self.send(Job::ConnectionCheck);
             }
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Back up local data"))
+                .add_enabled(!self.busy, egui::Button::new(tr("Back up local data")))
                 .clicked()
             {
                 self.send(Job::Backup);
             }
         });
         if cfg!(windows) {
-            ui.collapsing("Local llama.cpp setup", |ui| {
-                ui.label("The companion fatrocu-server downloads the CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers.");
+            ui.collapsing(tr("Local llama.cpp setup"), |ui| {
+                ui.label(tr("The companion fatrocu-server downloads the CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers."));
                 ui.horizontal(|ui| {
                     for (label, job) in [
-                        ("Install local model", Job::SetupServer),
-                        ("Start model", Job::StartServer),
-                        ("Stop model", Job::StopServer),
+                        (tr("Install local model"), Job::SetupServer),
+                        (tr("Start model"), Job::StartServer),
+                        (tr("Stop model"), Job::StopServer),
                     ] {
                         if ui.add_enabled(!self.busy, egui::Button::new(label)).clicked() {
                             self.send(job);
@@ -904,24 +1136,26 @@ impl App {
                 });
             });
         }
-        ui.collapsing("Custom template editor", |ui| {
-            ui.label("Start from a built-in family and add named scalar fields.");
+        ui.collapsing(tr("Custom template editor"), |ui| {
+            ui.label(tr(
+                "Start from a built-in family and add named scalar fields.",
+            ));
             ui.horizontal(|ui| {
                 for kind in [DocumentKind::EArchive, DocumentKind::ZReport] {
                     if ui
-                        .selectable_label(self.template_draft.family == kind, format!("{kind:?}"))
+                        .selectable_label(self.template_draft.family == kind, language::kind(kind))
                         .clicked()
                     {
                         self.template_draft = Template::builtin(kind);
                         self.template_draft.builtin = false;
                         self.template_draft.id = "custom_template".into();
-                        self.template_draft.name = "Custom template".into();
+                        self.template_draft.name = tr("Custom template").into();
                     }
                 }
             });
-            ui.label("Template ID");
+            ui.label(tr("Template ID"));
             ui.text_edit_singleline(&mut self.template_draft.id);
-            ui.label("Template name");
+            ui.label(tr("Template name"));
             ui.text_edit_singleline(&mut self.template_draft.name);
             for (key, label) in &mut self.template_draft.fields {
                 ui.horizontal(|ui| {
@@ -929,11 +1163,11 @@ impl App {
                     ui.text_edit_singleline(label);
                 });
             }
-            ui.label("New field key / label");
+            ui.label(tr("New field key / label"));
             ui.horizontal(|ui| {
                 ui.text_edit_singleline(&mut self.new_key);
                 ui.text_edit_singleline(&mut self.new_label);
-                if ui.button("Add field").clicked() {
+                if ui.button(tr("Add field")).clicked() {
                     self.template_draft
                         .fields
                         .insert(self.new_key.clone(), self.new_label.clone());
@@ -942,7 +1176,10 @@ impl App {
                 }
             });
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Save custom template"))
+                .add_enabled(
+                    self.can_import(),
+                    egui::Button::new(tr("Save custom template")),
+                )
                 .clicked()
             {
                 self.send(Job::Template(self.template_draft.clone()));
@@ -953,16 +1190,20 @@ impl App {
         }
         ui.separator();
         if ui
-            .add_enabled(!self.busy, egui::Button::new("Check for updates"))
+            .add_enabled(!self.busy, egui::Button::new(tr("Check for updates")))
             .clicked()
         {
             self.send(Job::CheckUpdate);
         }
         if let Some(release) = self.release.clone() {
-            ui.label(format!("New stable release: {}", release.tag_name));
+            ui.label(local_format!(
+                "New stable release: {}",
+                "Yeni kararlı sürüm · {}",
+                release.tag_name
+            ));
             ui.label(release.body.clone().unwrap_or_default());
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Update"))
+                .add_enabled(self.can_import(), egui::Button::new(tr("Update")))
                 .clicked()
             {
                 self.send(Job::InstallUpdate(release));
@@ -970,16 +1211,9 @@ impl App {
         }
     }
 }
-fn edit_field(
-    ui: &mut egui::Ui,
-    field: &mut Field,
-    editable: bool,
-) -> (bool, bool, Option<Region>) {
+fn edit_field(ui: &mut egui::Ui, field: &mut Field) -> (bool, bool, Option<Region>) {
     let mut value = field.text().to_owned();
-    let response = ui.add_enabled(
-        editable,
-        egui::TextEdit::singleline(&mut value).desired_width(280.0),
-    );
+    let response = ui.add(egui::TextEdit::singleline(&mut value).desired_width(280.0));
     let changed = response.changed();
     if changed {
         field.value = if value.trim().is_empty() {
@@ -997,50 +1231,53 @@ fn edit_field(
     (changed, response.has_focus() || response.clicked(), region)
 }
 impl eframe::App for App {
+    // eframe skips UI passes while hidden, but still runs logic on worker wakeups.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.events(ctx);
+        self.agent.poll();
+        self.batch.advance();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.events(&ctx);
-        egui::Panel::top("navigation").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("FATROCU");
-                for (page, name) in [
-                    (Page::Dashboard, "Upload"),
-                    (Page::Review, "Review"),
-                    (Page::Approved, "Approved"),
-                    (Page::Settings, "Settings / About"),
-                ] {
-                    ui.selectable_value(&mut self.page, page, name);
-                }
-                if self.busy {
-                    ui.spinner();
-                }
+        self.navigation(ui);
+        egui::Panel::bottom("status").show(ui, |ui| {
+            self.batch.show(ui);
+            ui.horizontal_wrapped(|ui| {
+                ui.small(tr(&self.status));
                 if self.release.is_some() {
-                    ui.label("Update available in Settings");
+                    ui.label(tr("Update available in Settings"));
                 }
             });
-        });
-        egui::Panel::bottom("status").show(ui, |ui| {
-            ui.label(&self.status);
             if !self.error.is_empty() {
-                ui.colored_label(egui::Color32::RED, &self.error);
+                ui.colored_label(ui.visuals().error_fg_color, tr(&self.error));
             }
         });
-        if self.page == Page::Review {
+        if self.page == Page::Review && self.editing.is_some() {
             egui::Panel::left("source")
-                .default_size(540.0)
+                .default_size(480.0)
+                .frame(egui::Frame::new().inner_margin(15))
                 .resizable(true)
                 .show(ui, |ui| self.source_panel(ui));
         }
-        egui::CentralPanel::default().show(ui, |ui| {
-            egui::ScrollArea::vertical()
-                .id_salt("main")
-                .show(ui, |ui| match self.page {
-                    Page::Dashboard => self.dashboard(ui),
-                    Page::Review => self.review(ui),
-                    Page::Approved => self.approved(ui),
-                    Page::Settings => self.settings(ui),
-                });
-        });
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(ui.visuals().panel_fill)
+                    .inner_margin(24),
+            )
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt(std::mem::discriminant(&self.page))
+                    .show(ui, |ui| match self.page {
+                        Page::Dashboard => self.dashboard(ui),
+                        Page::Reconcile => self.reconciliation(ui),
+                        Page::Review => self.review(ui),
+                        Page::Agent => self.assistant(ui),
+                        Page::Approved => self.approved(ui),
+                        Page::Settings => self.settings(ui),
+                    });
+            });
         let dropped = ctx.input(|i| {
             i.raw
                 .dropped_files
@@ -1049,29 +1286,41 @@ impl eframe::App for App {
                 .collect::<Vec<_>>()
         });
         if !dropped.is_empty() {
-            if self.busy {
+            if !self.can_import() {
                 self.error = "Wait for the current operation before dropping files.".into();
             } else {
-                self.import(dropped);
+                if self.page == Page::Reconcile
+                    && dropped.len() == 1
+                    && dropped[0]
+                        .extension()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("csv"))
+                {
+                    self.send(Job::Ledger(
+                        self.profile.clone(),
+                        dropped.into_iter().next(),
+                    ));
+                } else {
+                    self.import(dropped);
+                }
             }
         }
         if self.pending_files.is_some() {
-            egui::Window::new("External document transfer")
+            egui::Window::new(tr("External document transfer"))
                 .collapsible(false)
                 .resizable(false)
                 .show(&ctx, |ui| {
                     ui.set_max_width(500.0);
                     if let Some(endpoint) = &self.consent_endpoint {
-                        ui.label(endpoint.disclosure());
+                        ui.label(language::disclosure(endpoint));
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("Send these documents").clicked()
+                        if ui.button(tr("Send these documents")).clicked()
                             && let (Some(files), Some(endpoint)) =
                                 (self.pending_files.take(), self.consent_endpoint.take())
                         {
                             self.import_with(files, endpoint, true, None);
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             self.pending_files = None;
                             self.consent_endpoint = None;
                         }
@@ -1079,17 +1328,17 @@ impl eframe::App for App {
                 });
         }
         if let Some(document) = self.pending_review.clone() {
-            egui::Window::new("Unsaved corrections")
+            egui::Window::new(tr("Unsaved corrections"))
                 .collapsible(false)
                 .show(&ctx, |ui| {
-                    ui.label(
+                    ui.label(tr(
                         "Save your corrections before switching, or discard the unsaved changes.",
-                    );
-                    if ui.button("Keep editing").clicked() {
+                    ));
+                    if ui.button(tr("Keep editing")).clicked() {
                         self.page = Page::Review;
                         self.pending_review = None;
                     }
-                    if ui.button("Discard changes and open document").clicked() {
+                    if ui.button(tr("Discard changes and open document")).clicked() {
                         self.dirty = false;
                         self.pending_review = None;
                         self.open_review(document);
@@ -1097,19 +1346,19 @@ impl eframe::App for App {
                 });
         }
         if let Some((id, revision)) = self.delete_confirmation.clone() {
-            egui::Window::new("Delete document permanently?")
+            egui::Window::new(tr("Delete document permanently?"))
                 .collapsible(false)
                 .show(&ctx, |ui| {
-                    ui.label(
+                    ui.label(tr(
                         "This deletes the retained original and work record from this device.",
-                    );
+                    ));
                     ui.horizontal(|ui| {
-                        if ui.button("Delete original and record").clicked() {
+                        if ui.button(tr("Delete original and record")).clicked() {
                             self.send(Job::Delete(id.clone(), revision));
                             self.delete_confirmation = None;
                             self.selected.remove(&id);
                         }
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(tr("Cancel")).clicked() {
                             self.delete_confirmation = None;
                         }
                     });

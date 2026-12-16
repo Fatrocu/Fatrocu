@@ -2,9 +2,29 @@
 
 Review receipts and Z reports beside their originals. Watch one local folder per taxpayer, correct the suggested fields, and export only the records you approve.
 
-[Download 3.1.0-beta.2](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0-beta.2) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://fatrocu.github.io/fatrocu-docs/desktop/#demo) · [Release notes](docs/releases/3.1.0-beta.2.md)
+[Download 3.1.0-beta.3](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0-beta.3) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://fatrocu.github.io/fatrocu-docs/desktop/#demo) · [Release notes](docs/releases/3.1.0-beta.3.md)
 
 [![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://fatrocu.github.io/fatrocu-docs/desktop/#demo)
+
+## Assistant
+
+Open **Asistan / Assistant**. Select taxpayers and a month, then check Z report gaps and unreadable receipts. Allow drafts to generate a separate editable request per taxpayer. Select a source to review the original. Copy edits before changing the task or data.
+
+For ledger checks, load a CSV under Reconciliation and attach it to a task for its owner only. For an approved-only preview, choose Prepare import and grant preview permission.
+
+Offline matching recognizes supported Turkish and English phrases. The selected profiles and month define scope. Check undated documents separately. Optional model planning sends the task text and permitted tool names to the configured endpoint. Keep sensitive details out of the prompt. The assistant cannot approve, export, post or send messages. Verify each suggestion.
+
+## Monthly checks
+
+The app starts in Turkish. Switch between **TR** and **EN** at the top right. The preference is saved locally for this workspace. On Documents, select a taxpayer and template, then open Reading options for OCR and model settings.
+
+**Mutabakat / Reconciliation** compares saved records for the taxpayer selected on Documents. Choose a month (YYYY-MM). Open or drop a single UTF-8 ledger CSV in this tab for a read-only comparison. The file stays on your device. Disconnect removes it from the comparison. The mapping preview shows recognized columns.
+
+Use one row per document, with the taxpayer ID on every row. See [CSV columns and examples](https://github.com/Fatrocu/fatrocu-cli/blob/3.1.0-beta.3/README.md#reconcile-a-month). This is a normalized ledger format, not a connection to accounting software. A per-tax-line export must be grouped first.
+
+Check both sources for potential duplicates, amount differences or taxpayer mismatches. Verify the device serial and number on each Z report before relying on possible gaps. Counters can restart. Missing or unreadable fields can prevent matching. Undated documents are outside the month filter.
+
+**Draft message** suggests a request for missing copies or possible Z gaps. Edit and copy it before changing taxpayer, month or ledger. Drafts are temporary. The application never sends these messages or changes the source ledger.
 
 ## Choose your download
 
@@ -24,6 +44,14 @@ This unsigned preview uses the same Rust core as [Fatrocu CLI](https://github.co
 5. Save corrections and resume later or approve that individual document. Export only approved records. A failed approval leaves the current revision available for correction.
 
 The pilot workflow builds the exact core pin, checks downloaded engine files by SHA-256 and exercises a synthetic receipt and Z report in a temporary workspace. It tests first and second readings, reload, duplicates, approval guards and three exports, then opens the native window. It does not simulate a human clicking every control or validate an import to third-party accounting software.
+
+## Mixed documents
+
+On Upload, choose OKC, leave **Local OCR drafts** enabled and select **Detect type per file**. Choose multiple images or single-page PDFs for one taxpayer. Review finished drafts while the next file runs. Pause and cancel apply between files. Pending work is lost when the app closes.
+
+If detection fails, check **Import errors** and retry just that file with a better photo or select the type manually. Review shows the detected type, printed line and engine score when available. The score describes the original reading, even after an edit. Inspect conflicts and enter individual VAT rows from the source.
+
+For an optional vision model, choose the type manually and turn off **Local OCR drafts**. Check the configured endpoint and transfer disclosure before proceeding. Local OCR does not send images to a model automatically.
 
 ## Linux
 

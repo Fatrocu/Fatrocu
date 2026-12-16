@@ -1,29 +1,42 @@
+use crate::language::tr;
 use eframe::egui;
 
 pub fn reading_status(ui: &mut egui::Ui, review: &ocr::Review) {
+    if let Some(kind) = review.detected_kind {
+        ui.label(format!(
+            "{} · {}",
+            tr("Detected type"),
+            crate::language::kind(kind)
+        ));
+    }
     if let Some(warning) = &review.image_warning {
-        ui.colored_label(ui.visuals().warn_fg_color, warning);
+        ui.colored_label(ui.visuals().warn_fg_color, if crate::language::turkish() {"Görüntü kalitesi düşük. Elle kontrol et veya yeniden çek. Taslak alanları boş bırakıldı."}else{warning});
     }
     match review.second_pass.as_str() {
         "failed" => {
-            ui.colored_label(ui.visuals().warn_fg_color,"Second read failed. Check the local OCR installation. Only Tesseract results are available.");
+            ui.colored_label(ui.visuals().warn_fg_color,tr("Second read failed. Check the local OCR installation. Only Tesseract results are available."));
         }
         "not_configured" => {
-            ui.small("Tesseract only · RapidOCR is not configured.");
+            ui.small(tr("Tesseract only · RapidOCR is not configured."));
         }
         "rapidocr" => {
-            ui.small(format!("RapidOCR checked {} regions", review.regions));
+            ui.small(local_format!(
+                "RapidOCR checked {} regions",
+                "RapidOCR {} bölgeyi kontrol etti",
+                review.regions
+            ));
         }
         "not_needed" => {
-            ui.small("No regions selected for a second read.");
+            ui.small(tr("No regions selected for a second read."));
         }
         _ => {}
     }
     for conflict in &review.conflicts {
         ui.colored_label(
             ui.visuals().warn_fg_color,
-            format!(
+            local_format!(
                 "{} · line {} · Tesseract {} / RapidOCR {}. Check the original.",
+                "{} · satır {} · Tesseract {} / RapidOCR {}. Aslını kontrol et.",
                 conflict.field.replace('_', " "),
                 conflict.line,
                 conflict.first,
@@ -69,7 +82,7 @@ impl Reading {
                 }
                 Err(mpsc::TryRecvError::Empty) => {
                     ui.spinner();
-                    ui.label("Reading locally…");
+                    ui.label(tr("Reading locally…"));
                     return false;
                 }
             }
@@ -78,7 +91,7 @@ impl Reading {
         let mut next = None;
         ui.horizontal_wrapped(|ui| {
             ui.strong(self.path.file_name().unwrap_or_default().to_string_lossy());
-            if ui.button("Close text").clicked() {
+            if ui.button(tr("Close text")).clicked() {
                 close = true;
             }
         });
@@ -86,26 +99,28 @@ impl Reading {
             Some(Ok(result)) => {
                 ui.horizontal(|ui| {
                     ui.label(if result.method == "pdf_text" {
-                        "PDF text layer"
+                        tr("PDF text layer")
                     } else if result.deskewed {
-                        "Turkish OCR · straightened"
+                        tr("Turkish OCR · straightened")
                     } else {
-                        "Turkish OCR"
+                        tr("Turkish OCR")
                     });
                     if let Some(q) = result.quality {
-                        ui.label(format!("{} / 100 · {}", q.score, q.hint));
+                        ui.label(format!("{} / 100 · {}", q.score, tr(q.hint)));
                     }
                     if result.pages > 1 {
-                        if result.page > 1 && ui.button("Previous").clicked() {
+                        if result.page > 1 && ui.button(tr("Previous")).clicked() {
                             next = Some(result.page - 1)
                         }
                         ui.label(format!("{} / {}", result.page, result.pages));
-                        if result.page < result.pages && ui.button("Next").clicked() {
+                        if result.page < result.pages && ui.button(tr("Next")).clicked() {
                             next = Some(result.page + 1)
                         }
                     }
                 });
-                ui.small("Check against the original. Nothing here is saved or approved.");
+                ui.small(tr(
+                    "Check against the original. Nothing here is saved or approved.",
+                ));
                 egui::ScrollArea::vertical()
                     .max_height(220.)
                     .id_salt((&self.hash, result.page))
@@ -114,11 +129,11 @@ impl Reading {
                         for candidate in &result.review.candidates {
                             ui.horizontal_wrapped(|ui| {
                                 ui.strong(match candidate.field.as_str() {
-                                    "document_number" => "Document no.",
-                                    "date" => "Date",
-                                    "gross_total" => "Total",
+                                    "document_number" => tr("Document no."),
+                                    "date" => tr("Date"),
+                                    "gross_total" => tr("Total"),
                                     "net_total" => "Net",
-                                    "tax_total" => "VAT",
+                                    "tax_total" => tr("VAT"),
                                     field => field,
                                 });
                                 ui.add(
@@ -127,12 +142,12 @@ impl Reading {
                                     )
                                     .selectable(true),
                                 );
-                                if candidate.second_read {
-                                    ui.small("RapidOCR");
-                                }
-                                ui.small(format!(
+                                confidence(ui, candidate);
+                                ui.small(local_format!(
                                     "Line {} · {}",
-                                    candidate.line, candidate.evidence
+                                    "Satır {} · {}",
+                                    candidate.line,
+                                    candidate.evidence
                                 ));
                             });
                         }
@@ -140,7 +155,7 @@ impl Reading {
                             ui.separator();
                         }
                         if result.text.is_empty() {
-                            ui.label("No text detected.");
+                            ui.label(tr("No text detected."));
                         } else {
                             ui.add(
                                 egui::Label::new(egui::RichText::new(&result.text).monospace())
@@ -235,10 +250,13 @@ impl Inbox {
         if slot.as_ref().is_some_and(|s| s.profile != profile) {
             *slot = None
         }
-        ui.heading("Inbox");
+        ui.heading(tr("Inbox"));
         if slot.is_none() {
             if ui
-                .add_enabled(!profile.is_empty(), egui::Button::new("Watch local folder"))
+                .add_enabled(
+                    !profile.is_empty(),
+                    egui::Button::new(tr("Watch local folder")),
+                )
                 .clicked()
             {
                 *slot = Some(Self::start(
@@ -249,7 +267,7 @@ impl Inbox {
             }
             return None;
         }
-        if ui.button("Stop watching").clicked() {
+        if ui.button(tr("Stop watching")).clicked() {
             *slot = None;
             return None;
         }
@@ -266,19 +284,20 @@ impl Inbox {
         }
         match &state.result {
             None => {
-                ui.label("Selecting or scanning folder…");
+                ui.label(tr("Selecting or scanning folder…"));
                 ui.ctx().request_repaint_after(Duration::from_millis(500));
             }
             Some(Err(e)) => {
                 ui.label(e);
             }
             Some(Ok((folder, rows))) => {
-                ui.label(format!(
+                ui.label(local_format!(
                     "{} · {} files · checked every 5s",
+                    "{} · {} dosya · 5 saniyede bir kontrol edilir",
                     folder.display(),
                     rows.len()
                 ));
-                ui.small("Seen means scanned before, not posted. Similarity is only a hint. Choose the correct template above before import.");
+                ui.small(tr("Seen means scanned before, not posted. Similarity is only a hint. Choose the correct template above before import."));
                 if let Some(active) = &mut state.reading
                     && (!rows
                         .iter()
@@ -297,7 +316,7 @@ impl Inbox {
                                     if ui
                                         .add_enabled(
                                             row.issue.is_none(),
-                                            egui::Button::new("Import"),
+                                            egui::Button::new(tr("Import")),
                                         )
                                         .clicked()
                                     {
@@ -310,18 +329,18 @@ impl Inbox {
                                         ui.label(err);
                                     }
                                     if let Some(q)=row.quality{
-                                      ui.label(format!("{}/100 · {}",q.score,q.hint)).on_hover_text("Image quality only. Scores below 85 suggest manual inspection.");
+                                      ui.label(format!("{}/100 · {}",q.score,tr(q.hint))).on_hover_text(tr("Image quality only. Scores below 85 suggest manual inspection."));
                                     }
                                     if let Some(hash)=&row.sha256 && ocr::supported(&row.path)
-                                    && ui.add_enabled(state.reading.as_ref().is_none_or(|v|v.result.is_some()),egui::Button::new("Read text")).clicked(){
+                                    && ui.add_enabled(state.reading.as_ref().is_none_or(|v|v.result.is_some()),egui::Button::new(tr("Read text"))).clicked(){
                                       state.reading=Some(Reading::start(ui.ctx().clone(),row.path.clone(),hash.clone(),1));
                                     }
                                     if row.seen_before {
-                                        ui.label("Seen");
+                                        ui.label(tr("Seen"));
                                     }
                                     for (label, other) in [
-                                        ("Exact copy", &row.copy_of),
-                                        ("Possibly similar", &row.similar_to),
+                                        (tr("Exact copy"), &row.copy_of),
+                                        (tr("Possibly similar"), &row.similar_to),
                                     ] {
                                         if let Some(path) = other {
                                             ui.label(format!(
@@ -340,5 +359,24 @@ impl Inbox {
             }
         }
         import
+    }
+}
+
+pub fn confidence(ui: &mut egui::Ui, item: &ocr::Candidate) {
+    if let Some(score) = item.confidence {
+        let engine = if item.second_read {
+            "RapidOCR"
+        } else {
+            "Tesseract"
+        };
+        let label = format!("{engine} {score}/100");
+        let response = if score < 85 {
+            ui.colored_label(ui.visuals().warn_fg_color, label)
+        } else {
+            ui.small(label)
+        };
+        response.on_hover_text(tr("Recognition score for the original suggestion. It does not verify the field or any edits."));
+    } else {
+        ui.small(tr("Unscored"));
     }
 }
