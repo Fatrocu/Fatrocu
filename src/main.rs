@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod batch;
 mod inbox;
 mod worker;
 use eframe::egui;
@@ -44,6 +45,7 @@ struct App {
     status: String,
     error: String,
     busy: bool,
+    batch: batch::Batch,
     profile: String,
     template: String,
     kind: DocumentKind,
@@ -115,6 +117,7 @@ impl App {
                 String::new()
             },
             busy: true,
+            batch: batch::Batch::default(),
             profile: String::new(),
             template: "okc".into(),
             kind: DocumentKind::Receipt,
@@ -155,6 +158,7 @@ impl App {
     fn events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
+                Event::Imported(result) => self.batch.finish(*result, &mut self.snapshot.documents),
                 Event::Snapshot(snapshot, message) => {
                     self.busy = false;
                     self.settings = snapshot.settings.clone();
@@ -192,7 +196,10 @@ impl App {
                 }
                 Event::Files(files) => {
                     self.busy = false;
-                    self.import(files);
+                    self.status = "Ready".into();
+                    if !files.is_empty() {
+                        self.import(files);
+                    }
                 }
                 Event::Preview {
                     id,
@@ -247,18 +254,59 @@ impl App {
         consent: bool,
         expected: Option<String>,
     ) {
-        self.send(Job::Import {
+        let Some(profile) = self
+            .snapshot
+            .profiles
+            .iter()
+            .find(|p| p.id == self.profile)
+            .cloned()
+        else {
+            self.error = "Select a taxpayer first.".into();
+            return;
+        };
+        let Some(template) = self
+            .snapshot
+            .templates
+            .iter()
+            .find(|t| t.id == self.template)
+            .cloned()
+        else {
+            self.error = "Select a template first.".into();
+            return;
+        };
+        let (local, kind, merge, use_model) = (
+            self.local_ocr,
+            self.kind,
+            self.merge,
+            !self.local_ocr && !self.no_model,
+        );
+        match batch::Batch::start(
             files,
-            profile: self.profile.clone(),
-            template: self.template.clone(),
-            kind: self.kind,
-            merge: self.merge,
-            no_model: self.no_model,
-            local_ocr: self.local_ocr,
-            expected,
-            endpoint,
-            consent,
-        });
+            profile.legal_name.clone(),
+            self.tx.clone(),
+            move |file| {
+                let mut draft = if local && fatrocu_core::ocr::supported(file) {
+                    fatrocu_core::ocr::draft(file, &profile, &template, kind, expected.as_deref())?
+                } else {
+                    fatrocu_core::extraction::extract(
+                        file, &profile, &template, kind, &endpoint, consent, use_model,
+                    )?
+                };
+                draft.merge_taxes = merge;
+                Ok(draft)
+            },
+        ) {
+            Ok(batch) => {
+                self.batch = batch;
+                self.batch.advance();
+                self.error.clear();
+                self.status = "Ready".into();
+            }
+            Err(e) => self.error = format!("Cannot start import: {e}"),
+        }
+    }
+    fn can_import(&self) -> bool {
+        !self.busy && !self.batch.active() && self.pending_files.is_none()
     }
     fn open_review(&mut self, d: Document) {
         if self.dirty {
@@ -350,7 +398,7 @@ impl App {
                     "Original files and work records stay on this device until you delete them.",
                 );
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new("Choose documents"))
+                    .add_enabled(self.can_import(), egui::Button::new("Choose documents"))
                     .clicked()
                 {
                     self.send(Job::PickFiles);
@@ -360,7 +408,7 @@ impl App {
         });
         ui.add_space(20.0);
         let selected = ui
-            .add_enabled_ui(!self.busy, |ui| {
+            .add_enabled_ui(self.can_import(), |ui| {
                 inbox::Inbox::show(&mut self.inbox, ui, &self.root, &self.profile)
             })
             .inner;
@@ -827,7 +875,10 @@ impl App {
                         });
                     }
                     if ui
-                        .add_enabled(!self.busy, egui::Button::new("Delete unused profile"))
+                        .add_enabled(
+                            self.can_import(),
+                            egui::Button::new("Delete unused profile"),
+                        )
                         .clicked()
                     {
                         self.send(Job::DeleteProfile(p.id));
@@ -942,7 +993,7 @@ impl App {
                 }
             });
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Save custom template"))
+                .add_enabled(self.can_import(), egui::Button::new("Save custom template"))
                 .clicked()
             {
                 self.send(Job::Template(self.template_draft.clone()));
@@ -962,7 +1013,7 @@ impl App {
             ui.label(format!("New stable release: {}", release.tag_name));
             ui.label(release.body.clone().unwrap_or_default());
             if ui
-                .add_enabled(!self.busy, egui::Button::new("Update"))
+                .add_enabled(self.can_import(), egui::Button::new("Update"))
                 .clicked()
             {
                 self.send(Job::InstallUpdate(release));
@@ -997,9 +1048,14 @@ fn edit_field(
     (changed, response.has_focus() || response.clicked(), region)
 }
 impl eframe::App for App {
+    // eframe skips UI passes while hidden, but still runs logic on worker wakeups.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.events(ctx);
+        self.batch.advance();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.events(&ctx);
         egui::Panel::top("navigation").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("FATROCU");
@@ -1020,6 +1076,7 @@ impl eframe::App for App {
             });
         });
         egui::Panel::bottom("status").show(ui, |ui| {
+            self.batch.show(ui);
             ui.label(&self.status);
             if !self.error.is_empty() {
                 ui.colored_label(egui::Color32::RED, &self.error);
@@ -1049,7 +1106,7 @@ impl eframe::App for App {
                 .collect::<Vec<_>>()
         });
         if !dropped.is_empty() {
-            if self.busy {
+            if !self.can_import() {
                 self.error = "Wait for the current operation before dropping files.".into();
             } else {
                 self.import(dropped);

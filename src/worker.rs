@@ -3,7 +3,6 @@ use eframe::egui;
 use fatrocu_core::{
     export::{self, ExportFormat},
     extraction,
-    inference::Endpoint,
     model::*,
     storage::{Settings, Store},
     update::{self, Release},
@@ -24,18 +23,7 @@ pub struct Snapshot {
 pub enum Job {
     Reload,
     PickFiles,
-    Import {
-        files: Vec<PathBuf>,
-        profile: String,
-        template: String,
-        kind: DocumentKind,
-        merge: bool,
-        no_model: bool,
-        local_ocr: bool,
-        expected: Option<String>,
-        endpoint: Endpoint,
-        consent: bool,
-    },
+    StoreDraft(PathBuf, Result<Document>),
     Profile {
         name: String,
         tax_id: String,
@@ -68,6 +56,7 @@ pub enum Job {
     StopServer,
 }
 pub enum Event {
+    Imported(Box<Result<Document>>),
     Snapshot(Box<Snapshot>, String),
     Error(String),
     Files(Vec<PathBuf>),
@@ -100,74 +89,21 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
             let result = (|| -> Result<String> {
                 match job {
                     Job::Reload => {}
+                    Job::StoreDraft(path, draft) => {
+                        let result = draft.and_then(|d| store.import(&path, d));
+                        send(Event::Imported(Box::new(result)));
+                        return Ok("__handled__".into());
+                    }
                     Job::PickFiles => {
-                        if let Some(files) = rfd::FileDialog::new()
+                        let files = rfd::FileDialog::new()
                             .add_filter(
                                 "Documents",
                                 &["pdf", "png", "jpg", "jpeg", "xml", "html", "htm", "txt"],
                             )
                             .pick_files()
-                        {
-                            send(Event::Files(files));
-                        }
-                        return Ok("__file_selection__".into());
-                    }
-                    Job::Import {
-                        files,
-                        profile,
-                        template,
-                        kind,
-                        merge,
-                        no_model,
-                        local_ocr,
-                        expected,
-                        endpoint,
-                        consent,
-                    } => {
-                        let profile = store.profile(&profile)?;
-                        let template = store.template(&template)?;
-                        let mut errors = vec![];
-                        let mut count = 0;
-                        for (index, file) in files.iter().enumerate() {
-                            send(Event::Message(format!(
-                                "Processing document {} of {}...",
-                                index + 1,
-                                files.len()
-                            )));
-                            let draft = if local_ocr && fatrocu_core::ocr::supported(file) {
-                                fatrocu_core::ocr::draft(
-                                    file,
-                                    &profile,
-                                    &template,
-                                    kind,
-                                    expected.as_deref(),
-                                )
-                            } else {
-                                extraction::extract(
-                                    file,
-                                    &profile,
-                                    &template,
-                                    kind,
-                                    &endpoint,
-                                    consent,
-                                    !local_ocr && !no_model,
-                                )
-                            };
-                            match draft.and_then(|mut d| {
-                                d.merge_taxes = merge;
-                                store.import(file, d)
-                            }) {
-                                Ok(_) => count += 1,
-                                Err(e) => errors.push(format!("Document {}: {e:#}", index + 1)),
-                            }
-                        }
-                        if !errors.is_empty() {
-                            send(Event::Error(format!(
-                                "Imported {count} documents. {}",
-                                errors.join("; ")
-                            )));
-                        }
-                        return Ok(format!("Imported {count} documents for review"));
+                            .unwrap_or_default();
+                        send(Event::Files(files));
+                        return Ok("__handled__".into());
                     }
                     Job::Profile { name, tax_id } => {
                         store.save_profile(&Profile::new(name, tax_id)?)?
@@ -329,7 +265,7 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                 Ok("Saved".into())
             })();
             match result {
-                Ok(message) if message == "__file_selection__" => {}
+                Ok(message) if message == "__handled__" => {}
                 Ok(message) => match snapshot(&store) {
                     Ok(s) => send(Event::Snapshot(Box::new(s), message)),
                     Err(e) => send(Event::Error(format!("{e:#}"))),
