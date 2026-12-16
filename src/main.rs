@@ -7,6 +7,7 @@ macro_rules! local_format {
         if crate::language::turkish() {format!($tr,$($args)*)} else {format!($en,$($args)*)}
     };
 }
+mod assistant;
 mod batch;
 mod design;
 mod inbox;
@@ -41,11 +42,13 @@ enum Page {
     #[default]
     Dashboard,
     Reconcile,
+    Agent,
     Review,
     Approved,
     Settings,
 }
 struct App {
+    agent: assistant::State,
     matching: matching::Workspace,
     logo: egui::TextureHandle,
     inbox: Option<inbox::Inbox>,
@@ -113,6 +116,7 @@ impl App {
         template_draft.name = "Custom invoice".into();
         template_draft.builtin = false;
         Self {
+            agent: Default::default(),
             matching: Default::default(),
             logo: design::setup(&cc.egui_ctx),
             page: Page::Dashboard,
@@ -176,6 +180,7 @@ impl App {
         while let Ok(event) = self.rx.try_recv() {
             match event {
                 Event::Imported(result) => {
+                    self.agent.invalidate();
                     self.matching.invalidate();
                     self.batch.finish(*result, &mut self.snapshot.documents);
                 }
@@ -185,11 +190,19 @@ impl App {
                     if profile == self.profile
                         && let Some((name, ledger)) = ledger
                     {
+                        self.agent.invalidate();
                         self.matching.set_ledger(profile, name, ledger);
                     }
                 }
                 Event::Snapshot(snapshot, message) => {
                     self.busy = false;
+                    if self.snapshot.settings.endpoint.url != snapshot.settings.endpoint.url
+                        || self.snapshot.settings.endpoint.model != snapshot.settings.endpoint.model
+                        || self.snapshot.settings.endpoint.protocol
+                            != snapshot.settings.endpoint.protocol
+                    {
+                        self.agent.invalidate();
+                    }
                     self.settings = snapshot.settings.clone();
                     if !snapshot.profiles.iter().any(|p| p.id == self.profile) {
                         self.profile = snapshot
@@ -219,6 +232,7 @@ impl App {
                     if self.snapshot.documents != snapshot.documents
                         || self.snapshot.profiles != snapshot.profiles
                     {
+                        self.agent.invalidate();
                         self.matching.invalidate();
                     }
                     self.snapshot = *snapshot;
@@ -1220,6 +1234,7 @@ impl eframe::App for App {
     // eframe skips UI passes while hidden, but still runs logic on worker wakeups.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.events(ctx);
+        self.agent.poll();
         self.batch.advance();
     }
 
@@ -1258,6 +1273,7 @@ impl eframe::App for App {
                         Page::Dashboard => self.dashboard(ui),
                         Page::Reconcile => self.reconciliation(ui),
                         Page::Review => self.review(ui),
+                        Page::Agent => self.assistant(ui),
                         Page::Approved => self.approved(ui),
                         Page::Settings => self.settings(ui),
                     });

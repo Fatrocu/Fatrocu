@@ -4,6 +4,7 @@ use fatrocu_core::{
     model::{Document, Profile, ReviewStatus},
     reconciliation::*,
 };
+use std::sync::Arc;
 
 struct Row {
     title: &'static str,
@@ -16,7 +17,7 @@ struct Row {
 pub struct Workspace {
     owner: String,
     month: String,
-    ledger: Option<(String, Ledger)>,
+    ledger: Option<(String, Arc<Ledger>)>,
     rows: Option<Vec<Row>>,
     draft: Option<String>,
     can_draft: bool,
@@ -26,6 +27,9 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    pub fn ledger_for(&self, id: &str) -> Option<&(String, Arc<Ledger>)> {
+        self.ledger.as_ref().filter(|_| self.owner == id)
+    }
     pub fn invalidate(&mut self) {
         self.stale = self.draft.is_some();
         self.rows = None;
@@ -36,7 +40,7 @@ impl Workspace {
             self.month = current_month();
         }
         self.owner = id;
-        self.ledger = Some((name, ledger));
+        self.ledger = Some((name, Arc::new(ledger)));
         self.invalidate();
         self.draft = None;
     }
@@ -63,7 +67,12 @@ impl Workspace {
                 matched: false,
             });
         }
-        let report = compare(p, &self.month, docs, self.ledger.as_ref().map(|(_, l)| l))?;
+        let report = compare(
+            p,
+            &self.month,
+            docs,
+            self.ledger.as_ref().map(|(_, l)| l.as_ref()),
+        )?;
         self.can_draft = report
             .iter()
             .any(|g| matches!(g.status, MissingDocument | Gap));
@@ -149,6 +158,7 @@ impl App {
                 .add_enabled(!self.busy, design::primary(tr("Open ledger CSV")))
                 .clicked();
             if w.ledger.is_some() && ui.button(tr("Disconnect")).clicked() {
+                self.agent.invalidate();
                 w.ledger = None;
                 w.invalidate();
                 w.draft = None;
@@ -194,7 +204,12 @@ impl App {
                 && ui
                     .add_enabled(w.can_draft, egui::Button::new(tr("Draft message")))
                     .clicked()
-                && let Ok(groups) = compare(p, &w.month, docs, w.ledger.as_ref().map(|(_, l)| l))
+                && let Ok(groups) = compare(
+                    p,
+                    &w.month,
+                    docs,
+                    w.ledger.as_ref().map(|(_, l)| l.as_ref()),
+                )
             {
                 w.stale = false;
                 w.draft = draft_message(p, &w.month, &groups, language::turkish());

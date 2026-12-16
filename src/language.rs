@@ -375,6 +375,45 @@ pub fn tr(s: &str) -> &str {
         "No ledger rows for this month" => "Seçilen ay için CSV kaydı yok.",
         "Wrong ledger profile" => "Mükellef değişti. Dosyayı tekrar seç.",
         "Records changed. Recheck this draft." => "Kayıtlar değişti. Taslağı tekrar kontrol et.",
+        "Assistant" => "Asistan",
+        "Drafts" => "Taslaklar",
+        "Z findings" => "Z bulguları",
+        "Check Z reports and unreadable receipts" => {
+            "Z raporlarını ve okunamayan fişleri kontrol et"
+        }
+        "Unreadable receipts" => "Okunamayan fişler",
+        "Duplicates" => "Mükerrerler",
+        "Ledger" => "Muhasebe",
+        "Z reports" => "Z raporları",
+        "Approved preview" => "Onaylı belge önizlemesi",
+        "List documents" => "Belgeleri listele",
+        "Find duplicates" => "Mükerrerleri bul",
+        "Check ledger" => "Muhasebe kayıtlarını kontrol et",
+        "Prepare import preview" => "Aktarım önizlemesi hazırla",
+        "Include drafts" => "Mesaj taslakları hazırla",
+        "Allow preview" => "Önizlemeye izin ver",
+        "Use model planner" => "Modelle planla",
+        "Only task text and allowed tools are shared. Keep personal data out." => {
+            "Yalnızca görev metni ve izinli araçlar paylaşılır. Kişisel bilgi yazma."
+        }
+        "Allow remote planning once" => "Bu görev için uzaktaki modele izin ver",
+        "Run checks" => "Kontrol et",
+        "Task stopped" => "Görev durdu",
+        "Document" => "Belge",
+        "Unclear reading" => "Okuma belirsiz",
+        "Missing number or total" => "Numara veya toplam eksik",
+        "Check task period" => "Görevdeki dönemle seçili dönem uyuşmuyor.",
+        "Unsupported task" => "Desteklenen görevlerden birini seç.",
+        "Attach a ledger for this taxpayer" => {
+            "Mutabakat bölümünde bu mükellefe ait bir CSV aç ve burada seç."
+        }
+        "Tool permission denied" => "İstenen işlem için izin gerekli.",
+        "Choose checks for the draft" => "Mesaj için Z raporu, fiş veya muhasebe kontrolü seç.",
+        "Invalid tool plan" => "Model geçersiz bir plan verdi.",
+        "Repeated tool" => "Model aynı aracı tekrar seçti.",
+        "Model request failed" => "Modele erişilemedi.",
+        "Model rejected the request" => "Model isteği reddetti.",
+        "Enter a short task" => "Daha kısa bir görev yaz.",
         _ => s,
     }
 }

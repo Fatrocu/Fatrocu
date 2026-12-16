@@ -83,6 +83,7 @@ impl App {
                         (Page::Dashboard, "Documents"),
                         (Page::Review, "Review queue"),
                         (Page::Reconcile, "Reconciliation"),
+                        (Page::Agent, "Assistant"),
                         (Page::Approved, "Approved"),
                         (Page::Settings, "Settings"),
                     ] {
