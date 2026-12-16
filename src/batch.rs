@@ -10,6 +10,7 @@ use std::{
 
 #[derive(Default)]
 pub struct Batch {
+    pub guard: Option<crate::recovery::Guard>,
     pending: VecDeque<PathBuf>,
     current: Option<PathBuf>,
     reader: Option<mpsc::Sender<PathBuf>>,
@@ -25,7 +26,7 @@ impl Batch {
         files: Vec<PathBuf>,
         taxpayer: String,
         jobs: mpsc::Sender<Job>,
-        read: impl Fn(&Path) -> anyhow::Result<Document> + Send + 'static,
+        mut read: impl FnMut(&Path) -> anyhow::Result<Document> + Send + 'static,
     ) -> std::io::Result<Self> {
         let (reader, paths) = mpsc::channel::<PathBuf>();
         std::thread::Builder::new().spawn(move || {
@@ -47,7 +48,15 @@ impl Batch {
     pub fn active(&self) -> bool {
         self.current.is_some() || !self.pending.is_empty()
     }
+    fn clear_queue(&mut self) {
+        if let Some(guard) = self.guard.take()
+            && let Err(e) = guard.clear()
+        {
+            self.errors.push(e.to_string());
+        }
+    }
     fn cancel(&mut self) {
+        self.clear_queue();
         self.cancelled += self.pending.len();
         self.pending.clear();
         self.reader = None;
@@ -82,6 +91,9 @@ impl Batch {
                 path.file_name().unwrap_or_default().to_string_lossy(),
                 tr(&format!("{e:#}"))
             )),
+        }
+        if self.pending.is_empty() {
+            self.clear_queue();
         }
     }
     pub fn show(&mut self, ui: &mut egui::Ui) {

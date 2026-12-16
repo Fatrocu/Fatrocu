@@ -1511,20 +1511,21 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fatrocu"
-version = "3.1.0-beta.3"
+version = "3.1.0-beta.4"
 dependencies = [
  "anyhow",
  "eframe",
  "fatrocu-cli",
  "image",
  "rfd",
+ "serde",
  "serde_json",
  "tempfile",
 ]
 
 [[package]]
 name = "fatrocu-cli"
-version = "3.1.0-beta.3"
+version = "3.1.0-beta.4"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

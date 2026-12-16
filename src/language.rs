@@ -414,6 +414,17 @@ pub fn tr(s: &str) -> &str {
         "Model request failed" => "Modele erişilemedi.",
         "Model rejected the request" => "Model isteği reddetti.",
         "Enter a short task" => "Daha kısa bir görev yaz.",
+        "Interrupted import" => "Yarım kalan aktarım",
+        "Discard pending" => "Bekleyenleri iptal et",
+        "Pending files" => "Bekleyen dosyalar",
+        "Another window is importing documents" => "Başka bir pencerede aktarım sürüyor",
+        "Source unavailable or changed" => "Kaynak dosyaya erişilemiyor veya dosya değişti",
+        "Invalid import journal" => "Aktarım kuyruğu okunamadı",
+        "Taxpayer or template changed. Discard and import again." => {
+            "Mükellef veya şablon değişti. Bekleyenleri iptal edip yeniden aktar."
+        }
+        "No findings for these checks." => "Seçilen kontrollerde bulgu yok.",
+        "No saved documents for this month." => "Bu ay için kayıtlı belge yok.",
         _ => s,
     }
 }

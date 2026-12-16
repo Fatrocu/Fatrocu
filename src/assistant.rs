@@ -244,6 +244,17 @@ impl App {
                             .collect::<Vec<_>>()
                             .join("   ·   "),
                     );
+                    if report.findings.is_empty() {
+                        let has_docs = self.snapshot.documents.iter().any(|d| {
+                            d.profile_id == p.id
+                                && d.value("date").get(..7) == Some(run.month.as_str())
+                        });
+                        ui.label(tr(if has_docs {
+                            "No findings for these checks."
+                        } else {
+                            "No saved documents for this month."
+                        }));
+                    }
                     for f in report.findings.iter().take(a.limit) {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(tr(f.label));
