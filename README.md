@@ -10,7 +10,13 @@ Review receipts and Z reports beside their originals. Watch one local folder per
 
 The development build starts in Turkish. Switch between **TR** and **EN** at the top right. The preference is saved locally for this workspace. On Documents, select a taxpayer and template, then open Reading options for OCR and model settings.
 
-**Mutabakat / Reconciliation** compares saved drafts and approved records for the selected taxpayer. It shows exact file copies, e-Archive invoices where neither party matches the taxpayer, and possible repeats sharing a type, seller tax ID, date and document number. Comparable totals that differ in the same currency get a separate warning. Open either source to review it. Checks do not merge, approve, block or delete documents. Incomplete identifiers can prevent matching. No external ledger is connected.
+**Mutabakat / Reconciliation** compares saved records for the taxpayer selected on Documents. Choose a month (YYYY-MM). Open or drop a single UTF-8 ledger CSV in this tab for a read-only comparison. The file stays on your device. Disconnect removes it from the comparison. The mapping preview shows recognized columns.
+
+Use one row per document, with the taxpayer ID on every row. See [CSV columns and examples](https://github.com/Fatrocu/fatrocu-cli/blob/codex/reconciliation/README.md#reconcile-a-month-development-branch). This is a normalized ledger format, not a connection to accounting software. A per-tax-line export must be grouped first.
+
+Check both sources for potential duplicates, amount differences or taxpayer mismatches. Verify the device serial and number on each Z report before relying on possible gaps. Counters can restart. Missing or unreadable fields can prevent matching. Undated documents are outside the month filter.
+
+**Draft message** suggests a request for missing copies or possible Z gaps. Edit and copy it before changing taxpayer, month or ledger. Drafts are temporary. The application never sends these messages or changes the source ledger.
 
 ## Choose your download
 

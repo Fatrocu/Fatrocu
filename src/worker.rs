@@ -23,6 +23,7 @@ pub struct Snapshot {
 pub enum Job {
     Reload,
     PickFiles,
+    Ledger(String, Option<PathBuf>),
     StoreDraft(PathBuf, Result<Document>),
     Profile {
         name: String,
@@ -60,6 +61,10 @@ pub enum Event {
     Snapshot(Box<Snapshot>, String),
     Error(String),
     Files(Vec<PathBuf>),
+    Ledger(
+        String,
+        Option<(String, fatrocu_core::reconciliation::Ledger)>,
+    ),
     Preview {
         id: String,
         page: u32,
@@ -92,6 +97,29 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                     Job::StoreDraft(path, draft) => {
                         let result = draft.and_then(|d| store.import(&path, d));
                         send(Event::Imported(Box::new(result)));
+                        return Ok("__handled__".into());
+                    }
+                    Job::Ledger(id, path) => {
+                        let profile = store.profile(&id)?;
+                        let path = path.or_else(|| {
+                            rfd::FileDialog::new()
+                                .add_filter("CSV", &["csv"])
+                                .pick_file()
+                        });
+                        let result = if let Some(path) = path {
+                            let name = path
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into_owned();
+                            Some((
+                                name,
+                                fatrocu_core::reconciliation::Ledger::read(&path, &profile)?,
+                            ))
+                        } else {
+                            None
+                        };
+                        send(Event::Ledger(id, result));
                         return Ok("__handled__".into());
                     }
                     Job::PickFiles => {

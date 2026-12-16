@@ -340,6 +340,41 @@ pub fn tr(s: &str) -> &str {
         "Local OCR needs Tesseract with Turkish language data (tur)" => {
             "Yerel OCR için Türkçe dil paketli Tesseract gerekli."
         }
+        "Device serial" => "Cihaz sicili",
+        "Confirm the device serial on the source before checking the sequence." => {
+            "Sıra kontrolünden önce cihaz sicilini belgeden doğrula."
+        }
+        "Month" => "Dönem",
+        "Open ledger CSV" => "Muhasebe CSV seç",
+        "Disconnect" => "Bağlantıyı kaldır",
+        "Column mapping" => "Sütun eşlemesi",
+        "Local records only. Drop a UTF-8 ledger CSV to compare." => {
+            "Yerel belgeler gösteriliyor. Karşılaştırmak için UTF-8 muhasebe CSV dosyasını buraya bırak."
+        }
+        "Saved records only. Check undated documents separately. Z gaps are estimates between readings on the same device." => {
+            "Kaydedilen belgeler kullanılır. Tarihsiz belgeleri ayrıca kontrol et. Z boşlukları aynı cihazın iki raporu arasındaki olası eksiklerdir."
+        }
+        "Findings" => "Bulgu",
+        "Matched" => "Eşleşen",
+        "Draft message" => "Mesaj hazırla",
+        "Copy draft" => "Taslağı kopyala",
+        "Discard draft" => "Taslağı sil",
+        "Editable draft only. Verify before sharing." => {
+            "Bu taslak gönderilmez. Paylaşmadan önce kontrol et."
+        }
+        "Document not found" => "Belge bulunamadı",
+        "Not in ledger" => "Muhasebe kaydı yok",
+        "Currency mismatch" => "Para birimi farklı",
+        "Multiple candidates" => "Birden fazla aday",
+        "Check missing fields" => "Eksik alanları kontrol et",
+        "File and record disagree" => "Dosya ve kayıt uyuşmuyor",
+        "Possible Z gap" => "Olası Z raporu boşluğu",
+        "Check counter reset" => "Sayaç sıfırlanmış olabilir",
+        "Show more" => "Daha fazla göster",
+        "Use YYYY-MM" => "Dönemi YYYY-AA biçiminde gir.",
+        "No ledger rows for this month" => "Seçilen ay için CSV kaydı yok.",
+        "Wrong ledger profile" => "Mükellef değişti. Dosyayı tekrar seç.",
+        "Records changed. Recheck this draft." => "Kayıtlar değişti. Taslağı tekrar kontrol et.",
         _ => s,
     }
 }

@@ -10,6 +10,7 @@ macro_rules! local_format {
 mod batch;
 mod design;
 mod inbox;
+mod matching;
 mod worker;
 use eframe::egui;
 use fatrocu_core::{
@@ -45,6 +46,7 @@ enum Page {
     Settings,
 }
 struct App {
+    matching: matching::Workspace,
     logo: egui::TextureHandle,
     inbox: Option<inbox::Inbox>,
     root: PathBuf,
@@ -111,6 +113,7 @@ impl App {
         template_draft.name = "Custom invoice".into();
         template_draft.builtin = false;
         Self {
+            matching: Default::default(),
             logo: design::setup(&cc.egui_ctx),
             page: Page::Dashboard,
             inbox: None,
@@ -172,7 +175,19 @@ impl App {
     fn events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
-                Event::Imported(result) => self.batch.finish(*result, &mut self.snapshot.documents),
+                Event::Imported(result) => {
+                    self.matching.invalidate();
+                    self.batch.finish(*result, &mut self.snapshot.documents);
+                }
+                Event::Ledger(profile, ledger) => {
+                    self.busy = false;
+                    self.status = "Ready".into();
+                    if profile == self.profile
+                        && let Some((name, ledger)) = ledger
+                    {
+                        self.matching.set_ledger(profile, name, ledger);
+                    }
+                }
                 Event::Snapshot(snapshot, message) => {
                     self.busy = false;
                     self.settings = snapshot.settings.clone();
@@ -200,6 +215,11 @@ impl App {
                         } else {
                             self.editing = None;
                         }
+                    }
+                    if self.snapshot.documents != snapshot.documents
+                        || self.snapshot.profiles != snapshot.profiles
+                    {
+                        self.matching.invalidate();
                     }
                     self.snapshot = *snapshot;
                     self.status = message;
@@ -656,6 +676,13 @@ impl App {
                 .templates
                 .iter()
                 .find(|t| t.id == d.template_id);
+            if d.kind == DocumentKind::ZReport {
+                ui.label(tr("Device serial"));
+                self.dirty |= ui.text_edit_singleline(&mut d.device_serial).changed();
+                ui.weak(tr(
+                    "Confirm the device serial on the source before checking the sequence.",
+                ));
+            }
             for (key, field) in &mut d.fields {
                 let label = if key == "document_number" && d.kind == DocumentKind::ZReport {
                     tr("Z number").into()
@@ -1246,7 +1273,19 @@ impl eframe::App for App {
             if !self.can_import() {
                 self.error = "Wait for the current operation before dropping files.".into();
             } else {
-                self.import(dropped);
+                if self.page == Page::Reconcile
+                    && dropped.len() == 1
+                    && dropped[0]
+                        .extension()
+                        .is_some_and(|s| s.eq_ignore_ascii_case("csv"))
+                {
+                    self.send(Job::Ledger(
+                        self.profile.clone(),
+                        dropped.into_iter().next(),
+                    ));
+                } else {
+                    self.import(dropped);
+                }
             }
         }
         if self.pending_files.is_some() {
