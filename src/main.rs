@@ -12,6 +12,7 @@ mod batch;
 mod design;
 mod inbox;
 mod matching;
+mod recovery;
 mod worker;
 use eframe::egui;
 use fatrocu_core::{
@@ -60,6 +61,7 @@ struct App {
     status: String,
     error: String,
     busy: bool,
+    recovery: Option<Box<recovery::Queue>>,
     batch: batch::Batch,
     profile: String,
     template: String,
@@ -137,6 +139,7 @@ impl App {
                 String::new()
             },
             busy: true,
+            recovery: None,
             batch: batch::Batch::default(),
             profile: String::new(),
             template: "okc".into(),
@@ -179,6 +182,13 @@ impl App {
     fn events(&mut self, ctx: &egui::Context) {
         while let Ok(event) = self.rx.try_recv() {
             match event {
+                Event::Prepared(queue, auto) => {
+                    self.recovery = Some(queue);
+                    if auto {
+                        self.busy = false;
+                        self.resume_local();
+                    }
+                }
                 Event::Imported(result) => {
                     self.agent.invalidate();
                     self.matching.invalidate();
@@ -205,11 +215,12 @@ impl App {
                     }
                     self.settings = snapshot.settings.clone();
                     if !snapshot.profiles.iter().any(|p| p.id == self.profile) {
-                        self.profile = snapshot
+                        let next = snapshot
                             .profiles
                             .first()
                             .map(|p| p.id.clone())
                             .unwrap_or_default();
+                        self.switch_profile(next);
                     }
                     self.selected.retain(|id| {
                         snapshot.documents.iter().any(|d| {
@@ -329,29 +340,27 @@ impl App {
             !self.local_ocr && !self.no_model,
         );
         let detect = local && self.detect_okc && kind != DocumentKind::EArchive;
+        if !use_model {
+            self.send(Job::Prepare(Box::new(recovery::Plan {
+                profile,
+                template,
+                kind,
+                local,
+                detect,
+                merge,
+                files,
+                expected,
+            })));
+            return;
+        }
         match batch::Batch::start(
             files,
             profile.legal_name.clone(),
             self.tx.clone(),
             move |file| {
-                let mut draft = if detect {
-                    anyhow::ensure!(
-                        fatrocu_core::ocr::supported(file),
-                        "Automatic type detection requires an image or single-page PDF"
-                    );
-                    fatrocu_core::ocr::draft_detected(
-                        file,
-                        &profile,
-                        &template,
-                        expected.as_deref(),
-                    )?
-                } else if local && fatrocu_core::ocr::supported(file) {
-                    fatrocu_core::ocr::draft(file, &profile, &template, kind, expected.as_deref())?
-                } else {
-                    fatrocu_core::extraction::extract(
-                        file, &profile, &template, kind, &endpoint, consent, use_model,
-                    )?
-                };
+                let mut draft = fatrocu_core::extraction::extract(
+                    file, &profile, &template, kind, &endpoint, consent, true,
+                )?;
                 draft.merge_taxes = merge;
                 Ok(draft)
             },
@@ -366,13 +375,39 @@ impl App {
         }
     }
     fn can_import(&self) -> bool {
-        !self.busy && !self.batch.active() && self.pending_files.is_none()
+        !self.busy
+            && self.recovery.is_none()
+            && !self.batch.active()
+            && self.pending_files.is_none()
+            && self.delete_confirmation.is_none()
+    }
+    fn switch_profile(&mut self, id: String) {
+        if self.profile == id {
+            return;
+        }
+        self.profile = id;
+        self.delete_confirmation = None;
+        self.pending_review = None;
+        self.dirty = false;
+        self.ack.clear();
+        self.selected_region = None;
+        self.selected.clear();
+        self.editing = None;
+        self.preview = None;
+        self.source_text.clear();
+        self.pending_files = None;
+        self.consent_endpoint = None;
+        self.matching = Default::default();
+        self.agent.invalidate();
+        self.agent = Default::default();
+        self.inbox = None;
     }
     fn open_review(&mut self, d: Document) {
         if self.dirty {
             self.pending_review = Some(d);
             return;
         }
+        self.switch_profile(d.profile_id.clone());
         self.preview = None;
         self.source_text.clear();
         self.preview_page = 1;
@@ -390,24 +425,31 @@ impl App {
         ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
             ui.weak(tr("Taxpayer"));
-            egui::ComboBox::from_id_salt("Taxpayer")
-                .selected_text(
-                    self.snapshot
-                        .profiles
-                        .iter()
-                        .find(|p| p.id == self.profile)
-                        .map(|p| p.legal_name.as_str())
-                        .unwrap_or(tr("Select a profile")),
-                )
-                .show_ui(ui, |ui| {
-                    for p in &self.snapshot.profiles {
-                        ui.selectable_value(
-                            &mut self.profile,
-                            p.id.clone(),
-                            format!("{} · {}", p.legal_name, p.tax_id),
-                        );
-                    }
-                });
+            let mut chosen = self.profile.clone();
+            ui.add_enabled_ui(
+                !self.dirty && !self.busy && self.pending_files.is_none(),
+                |ui| {
+                    egui::ComboBox::from_id_salt("Taxpayer")
+                        .selected_text(
+                            self.snapshot
+                                .profiles
+                                .iter()
+                                .find(|p| p.id == self.profile)
+                                .map(|p| p.legal_name.as_str())
+                                .unwrap_or(tr("Select a profile")),
+                        )
+                        .show_ui(ui, |ui| {
+                            for p in &self.snapshot.profiles {
+                                ui.selectable_value(
+                                    &mut chosen,
+                                    p.id.clone(),
+                                    format!("{} · {}", p.legal_name, p.tax_id),
+                                );
+                            }
+                        })
+                },
+            );
+            self.switch_profile(chosen);
             ui.weak(tr("Template"));
             egui::ComboBox::from_id_salt("Template")
                 .selected_text(
@@ -892,7 +934,10 @@ impl App {
             }
         }
         if ui
-            .add_enabled(!self.busy, egui::Button::new(tr("Delete this document")))
+            .add_enabled(
+                !self.busy && self.batch.guard.is_none() && self.recovery.is_none(),
+                egui::Button::new(tr("Delete this document")),
+            )
             .clicked()
         {
             self.delete_confirmation = Some((d.id.clone(), d.revision));
@@ -957,7 +1002,10 @@ impl App {
                     self.send(Job::Reopen(d.id.clone(), d.revision));
                 }
                 if ui
-                    .add_enabled(!self.busy, egui::Button::new(tr("Delete")))
+                    .add_enabled(
+                        !self.busy && self.batch.guard.is_none() && self.recovery.is_none(),
+                        egui::Button::new(tr("Delete")),
+                    )
                     .clicked()
                 {
                     self.delete_confirmation = Some((d.id, d.revision));
@@ -1038,8 +1086,14 @@ impl App {
                 for p in self.snapshot.profiles.clone() {
                     ui.horizontal(|ui| {
                         ui.label(format!("{} · {}", p.legal_name, p.tax_id));
-                        if ui.button(tr("Select")).clicked() {
-                            self.profile = p.id.clone();
+                        if ui
+                            .add_enabled(
+                                !self.dirty && !self.busy && self.pending_files.is_none(),
+                                egui::Button::new(tr("Select")),
+                            )
+                            .clicked()
+                        {
+                            self.switch_profile(p.id.clone());
                         }
                         if ui
                             .add_enabled(
@@ -1242,6 +1296,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.navigation(ui);
         egui::Panel::bottom("status").show(ui, |ui| {
+            self.recovery_bar(ui);
             self.batch.show(ui);
             ui.horizontal_wrapped(|ui| {
                 ui.small(tr(&self.status));
@@ -1305,27 +1360,33 @@ impl eframe::App for App {
             }
         }
         if self.pending_files.is_some() {
-            egui::Window::new(tr("External document transfer"))
-                .collapsible(false)
-                .resizable(false)
-                .show(&ctx, |ui| {
-                    ui.set_max_width(500.0);
-                    if let Some(endpoint) = &self.consent_endpoint {
-                        ui.label(language::disclosure(endpoint));
+            egui::Modal::new(egui::Id::unique("remote-transfer")).show(&ctx, |ui| {
+                ui.heading(tr("External document transfer"));
+                if let Some(p) = self.snapshot.profiles.iter().find(|p| p.id == self.profile) {
+                    ui.strong(format!(
+                        "{} · {} · {}",
+                        p.legal_name,
+                        p.tax_id,
+                        self.pending_files.as_ref().unwrap().len()
+                    ));
+                }
+                ui.set_max_width(500.0);
+                if let Some(endpoint) = &self.consent_endpoint {
+                    ui.label(language::disclosure(endpoint));
+                }
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Send these documents")).clicked()
+                        && let (Some(files), Some(endpoint)) =
+                            (self.pending_files.take(), self.consent_endpoint.take())
+                    {
+                        self.import_with(files, endpoint, true, None);
                     }
-                    ui.horizontal(|ui| {
-                        if ui.button(tr("Send these documents")).clicked()
-                            && let (Some(files), Some(endpoint)) =
-                                (self.pending_files.take(), self.consent_endpoint.take())
-                        {
-                            self.import_with(files, endpoint, true, None);
-                        }
-                        if ui.button(tr("Cancel")).clicked() {
-                            self.pending_files = None;
-                            self.consent_endpoint = None;
-                        }
-                    });
+                    if ui.button(tr("Cancel")).clicked() {
+                        self.pending_files = None;
+                        self.consent_endpoint = None;
+                    }
                 });
+            });
         }
         if let Some(document) = self.pending_review.clone() {
             egui::Window::new(tr("Unsaved corrections"))
@@ -1346,23 +1407,25 @@ impl eframe::App for App {
                 });
         }
         if let Some((id, revision)) = self.delete_confirmation.clone() {
-            egui::Window::new(tr("Delete document permanently?"))
-                .collapsible(false)
-                .show(&ctx, |ui| {
-                    ui.label(tr(
-                        "This deletes the retained original and work record from this device.",
-                    ));
-                    ui.horizontal(|ui| {
-                        if ui.button(tr("Delete original and record")).clicked() {
-                            self.send(Job::Delete(id.clone(), revision));
-                            self.delete_confirmation = None;
-                            self.selected.remove(&id);
-                        }
-                        if ui.button(tr("Cancel")).clicked() {
-                            self.delete_confirmation = None;
-                        }
-                    });
+            egui::Modal::new(egui::Id::unique("delete-record")).show(&ctx, |ui| {
+                ui.heading(tr("Delete document permanently?"));
+                if let Some(d) = self.snapshot.documents.iter().find(|d| d.id == id) {
+                    ui.strong(format!("{} · {}", d.file_name, d.value("document_number")));
+                }
+                ui.label(tr(
+                    "This deletes the retained original and work record from this device.",
+                ));
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Delete original and record")).clicked() {
+                        self.send(Job::Delete(id.clone(), revision));
+                        self.delete_confirmation = None;
+                        self.selected.remove(&id);
+                    }
+                    if ui.button(tr("Cancel")).clicked() {
+                        self.delete_confirmation = None;
+                    }
                 });
+            });
         }
     }
 }

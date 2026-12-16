@@ -22,6 +22,7 @@ pub struct Snapshot {
 }
 pub enum Job {
     Reload,
+    Prepare(Box<crate::recovery::Plan>),
     PickFiles,
     Ledger(String, Option<PathBuf>),
     StoreDraft(PathBuf, Result<Document>),
@@ -57,6 +58,7 @@ pub enum Job {
     StopServer,
 }
 pub enum Event {
+    Prepared(Box<crate::recovery::Queue>, bool),
     Imported(Box<Result<Document>>),
     Snapshot(Box<Snapshot>, String),
     Error(String),
@@ -89,11 +91,23 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                 return;
             }
         };
+        match crate::recovery::Queue::load(&root) {
+            Ok(Some(q)) => send(Event::Prepared(Box::new(q), false)),
+            Err(e) => send(Event::Error(e.to_string())),
+            Ok(None) => {}
+        }
         let mut server: Option<Child> = None;
         for job in jobs {
             let result = (|| -> Result<String> {
                 match job {
                     Job::Reload => {}
+                    Job::Prepare(plan) => {
+                        send(Event::Prepared(
+                            Box::new(crate::recovery::Queue::prepare(&root, *plan)?),
+                            true,
+                        ));
+                        return Ok("__handled__".into());
+                    }
                     Job::StoreDraft(path, draft) => {
                         let result = draft.and_then(|d| store.import(&path, d));
                         send(Event::Imported(Box::new(result)));
