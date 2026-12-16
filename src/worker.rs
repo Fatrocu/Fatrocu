@@ -31,6 +31,8 @@ pub enum Job {
         kind: DocumentKind,
         merge: bool,
         no_model: bool,
+        local_ocr: bool,
+        expected: Option<String>,
         endpoint: Endpoint,
         consent: bool,
     },
@@ -117,6 +119,8 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                         kind,
                         merge,
                         no_model,
+                        local_ocr,
+                        expected,
                         endpoint,
                         consent,
                     } => {
@@ -130,10 +134,26 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                                 index + 1,
                                 files.len()
                             )));
-                            match extraction::extract(
-                                file, &profile, &template, kind, &endpoint, consent, !no_model,
-                            )
-                            .and_then(|mut d| {
+                            let draft = if local_ocr && fatrocu_core::ocr::supported(file) {
+                                fatrocu_core::ocr::draft(
+                                    file,
+                                    &profile,
+                                    &template,
+                                    kind,
+                                    expected.as_deref(),
+                                )
+                            } else {
+                                extraction::extract(
+                                    file,
+                                    &profile,
+                                    &template,
+                                    kind,
+                                    &endpoint,
+                                    consent,
+                                    !local_ocr && !no_model,
+                                )
+                            };
+                            match draft.and_then(|mut d| {
                                 d.merge_taxes = merge;
                                 store.import(file, d)
                             }) {

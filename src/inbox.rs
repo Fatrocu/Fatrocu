@@ -1,4 +1,35 @@
 use eframe::egui;
+
+pub fn reading_status(ui: &mut egui::Ui, review: &ocr::Review) {
+    match review.second_pass.as_str() {
+        "failed" => {
+            ui.colored_label(ui.visuals().warn_fg_color,"Second read failed. Check the local OCR installation. Only Tesseract results are available.");
+        }
+        "not_configured" => {
+            ui.small("Tesseract only · RapidOCR is not configured.");
+        }
+        "rapidocr" => {
+            ui.small(format!("RapidOCR checked {} regions", review.regions));
+        }
+        "not_needed" => {
+            ui.small("No regions selected for a second read.");
+        }
+        _ => {}
+    }
+    for conflict in &review.conflicts {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!(
+                "{} · line {} · Tesseract {} / RapidOCR {}. Check the original.",
+                conflict.field.replace('_', " "),
+                conflict.line,
+                conflict.first,
+                conflict.second
+            ),
+        );
+    }
+}
+
 use fatrocu_core::{inbox::Entry, ocr, storage::Store};
 use std::{path::PathBuf, sync::mpsc, time::Duration};
 type Update = Result<(PathBuf, Vec<Entry>), String>;
@@ -76,9 +107,10 @@ impl Reading {
                     .max_height(220.)
                     .id_salt((&self.hash, result.page))
                     .show(ui, |ui| {
-                        for candidate in &result.candidates {
+                        reading_status(ui, &result.review);
+                        for candidate in &result.review.candidates {
                             ui.horizontal_wrapped(|ui| {
-                                ui.strong(match candidate.field {
+                                ui.strong(match candidate.field.as_str() {
                                     "document_number" => "Document no.",
                                     "date" => "Date",
                                     "gross_total" => "Total",
@@ -92,13 +124,16 @@ impl Reading {
                                     )
                                     .selectable(true),
                                 );
+                                if candidate.second_read {
+                                    ui.small("RapidOCR");
+                                }
                                 ui.small(format!(
                                     "Line {} · {}",
                                     candidate.line, candidate.evidence
                                 ));
                             });
                         }
-                        if !result.candidates.is_empty() {
+                        if !result.review.candidates.is_empty() {
                             ui.separator();
                         }
                         if result.text.is_empty() {
@@ -192,7 +227,7 @@ impl Inbox {
         ui: &mut egui::Ui,
         root: &std::path::Path,
         profile: &str,
-    ) -> Option<PathBuf> {
+    ) -> Option<(PathBuf, Option<String>)> {
         let mut import = None;
         if slot.as_ref().is_some_and(|s| s.profile != profile) {
             *slot = None
@@ -263,7 +298,7 @@ impl Inbox {
                                         )
                                         .clicked()
                                     {
-                                        import = Some(row.path.clone());
+                                        import = Some((row.path.clone(),row.sha256.clone()));
                                     }
                                     ui.strong(
                                         row.path.file_name().unwrap_or_default().to_string_lossy(),
