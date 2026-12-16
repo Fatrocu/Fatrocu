@@ -31,7 +31,7 @@ pub fn kind(k: DocumentKind) -> &'static str {
         DocumentKind::Receipt => "Receipt",
         DocumentKind::ZReport => "Z report",
         DocumentKind::Utts => "UTTS / fuel slip",
-        DocumentKind::EArchive => "e-Archive",
+        DocumentKind::EArchive => "Invoice",
     })
 }
 
@@ -425,6 +425,54 @@ pub fn tr(s: &str) -> &str {
         }
         "No findings for these checks." => "Seçilen kontrollerde bulgu yok.",
         "No saved documents for this month." => "Bu ay için kayıtlı belge yok.",
+        "Auto" => "Otomatik",
+        "Invoice" => "Fatura",
+        "Continue with ChatGPT" => "ChatGPT ile devam et",
+        "Other account" => "Başka hesap",
+        "Sign out" => "Çıkış yap",
+        "Finish in your browser" => "Tarayıcıda girişi tamamla",
+        "Manage usage" => "Kullanımı yönet",
+        "Eligible requests use your ChatGPT plan. Manage usage in ChatGPT settings." => {
+            "Uygun istekler ChatGPT planından düşer. Kullanımı ChatGPT ayarlarından yönetebilirsin."
+        }
+        "Continue" => "Devam et",
+        "Local parsing · UBL XML, invoice PDFs and receipt images. Check scanned pages before approval." => {
+            "UBL XML, PDF fatura ve fiş fotoğrafları cihazda okunur. Onaylamadan önce taranan sayfaları kontrol et."
+        }
+        "Offline" => "Çevrimdışı",
+        "You" => "Sen",
+        "ChatGPT chat" => "ChatGPT sohbeti",
+        "ChatGPT checks" => "ChatGPT ile kontrol",
+        "Model planner" => "Modelle planla",
+        "Write a message" => "Mesaj yaz",
+        "Allow this request once" => "Bu istek için izin ver",
+        "Include the last chat question and answer" => "Son sohbet sorusunu ve yanıtını da gönder",
+        "Select a regular folder" => "Normal bir klasör seç.",
+        "Select a separate document folder" => "Çalışma alanının dışında bir belge klasörü seç.",
+        "Invalid backup folder" => "Yedek klasörü geçersiz.",
+        "No supported documents" => "Desteklenen belge bulunamadı.",
+        "Links and special files are blocked" => "Bağlantılara ve özel dosyalara izin verilmiyor.",
+        "Conversation too large" => "Mesaj geçmişe kaydedilemeyecek kadar uzun.",
+        "Send" => "Gönder",
+        "Back up and inspect folder" => "Klasörü yedekle ve incele",
+        "Clear history" => "Geçmişi temizle",
+        "This folder only. Verify a local SQLite or ZIP backup before listing documents." => {
+            "Yalnız bu klasördeki belgeler listelenir. Önce yerel SQLite veya ZIP yedeği doğrulanır."
+        }
+        "Allow once" => "Bir kez izin ver",
+        "Skills" => "Beceriler",
+        "Save a local check as a shortcut. Permissions are requested each time." => {
+            "Yerel bir kontrolü kısayol olarak kaydet. Her çalıştırmada izinler yeniden sorulur."
+        }
+        "Skill name" => "Beceri adı",
+        "Save check" => "Kontrolü kaydet",
+        "Remove" => "Kaldır",
+        "Invalid skill" => "Beceri adını ve görevini kontrol et.",
+        "Sign-in stopped" => "Giriş durduruldu",
+        "ChatGPT usage limit reached" => "ChatGPT kullanım sınırına ulaşıldı",
+        "Sign in again or check plan access" => "Yeniden giriş yap veya plan erişimini kontrol et",
+        "OpenAI request declined" => "OpenAI isteği reddetti",
+        "Incomplete response" => "Yanıt tamamlanamadı",
         _ => s,
     }
 }

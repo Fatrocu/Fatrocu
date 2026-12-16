@@ -7,6 +7,7 @@ macro_rules! local_format {
         if crate::language::turkish() {format!($tr,$($args)*)} else {format!($en,$($args)*)}
     };
 }
+mod account;
 mod assistant;
 mod batch;
 mod design;
@@ -49,6 +50,7 @@ enum Page {
     Settings,
 }
 struct App {
+    account: account::Account,
     agent: assistant::State,
     matching: matching::Workspace,
     logo: egui::TextureHandle,
@@ -118,6 +120,7 @@ impl App {
         template_draft.name = "Custom invoice".into();
         template_draft.builtin = false;
         Self {
+            account: Default::default(),
             agent: Default::default(),
             matching: Default::default(),
             logo: design::setup(&cc.egui_ctx),
@@ -147,7 +150,7 @@ impl App {
             merge: true,
             no_model: false,
             local_ocr: true,
-            detect_okc: false,
+            detect_okc: true,
             settings,
             profile_name: String::new(),
             profile_tax_id: String::new(),
@@ -421,7 +424,12 @@ impl App {
         self.send(Job::Preview { id, page: 1 });
     }
     fn dashboard(&mut self, ui: &mut egui::Ui) {
-        ui.heading(tr("Import documents"));
+        ui.horizontal_wrapped(|ui| {
+            ui.heading(tr("Import documents"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.account.show(ui, &self.root)
+            });
+        });
         ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
             ui.weak(tr("Taxpayer"));
@@ -450,6 +458,37 @@ impl App {
                 },
             );
             self.switch_profile(chosen);
+            if ui.button(tr("New taxpayer")).clicked() {
+                self.page = Page::Settings;
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if self.local_ocr && ui.selectable_label(self.detect_okc, tr("Auto")).clicked() {
+                self.detect_okc = true;
+                self.kind = DocumentKind::Receipt;
+                self.template = "okc".into();
+            }
+            for (kind, label) in [
+                (DocumentKind::EArchive, "Invoice"),
+                (DocumentKind::Receipt, "Receipt"),
+                (DocumentKind::ZReport, "Z report"),
+                (DocumentKind::Utts, "UTTS / fuel slip"),
+            ] {
+                if ui
+                    .selectable_label(
+                        (!self.local_ocr || !self.detect_okc) && self.kind == kind,
+                        tr(label),
+                    )
+                    .clicked()
+                {
+                    self.detect_okc = false;
+                    self.kind = kind;
+                    self.template = Template::builtin(kind).id;
+                }
+            }
+        });
+        ui.collapsing(tr("Reading options"), |ui| {
+        ui.horizontal_wrapped(|ui|{
             ui.weak(tr("Template"));
             egui::ComboBox::from_id_salt("Template")
                 .selected_text(
@@ -470,43 +509,18 @@ impl App {
                             )
                             .clicked()
                         {
-                            self.kind = t.family;
+                            self.kind = t.family;self.detect_okc=false;
                         }
                     }
                 });
-            if ui.button(tr("New taxpayer")).clicked() {
-                self.page = Page::Settings;
-            }
         });
-        if self.kind != DocumentKind::EArchive {
-            ui.horizontal_wrapped(|ui| {
-                if self.local_ocr {
-                    ui.checkbox(
-                        &mut self.detect_okc,
-                        tr("Detect type per file · receipt, Z report or fuel slip"),
-                    );
-                }
-                if self.local_ocr && self.detect_okc {
-                    ui.small(
-                        tr("Images and single-page PDFs only. Retry uncertain files with a manual type."),
-                    );
-                } else {
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.kind, DocumentKind::Receipt, tr("Receipt"));
-                        ui.selectable_value(&mut self.kind, DocumentKind::ZReport, tr("Z report"));
-                        ui.selectable_value(&mut self.kind, DocumentKind::Utts, tr("UTTS / fuel slip"));
-                    });
-                }
-            });
-        }
-        ui.collapsing(tr("Reading options"), |ui| {
             ui.checkbox(
                 &mut self.merge,
                 tr("Merge tax rows with the same type and rate"),
             );
             ui.checkbox(&mut self.local_ocr, tr("Local OCR drafts"));
             if self.local_ocr {
-                ui.small(tr("Images and single-page PDFs use this device. Other formats use local parsers. Nothing is sent to a model endpoint."));
+                ui.small(tr("Local parsing · UBL XML, invoice PDFs and receipt images. Check scanned pages before approval."));
             } else {
                 ui.checkbox(
                     &mut self.no_model,
@@ -1288,7 +1302,8 @@ impl eframe::App for App {
     // eframe skips UI passes while hidden, but still runs logic on worker wakeups.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.events(ctx);
-        self.agent.poll();
+        self.agent.poll(&self.root, &self.snapshot.profiles);
+        self.account.poll();
         self.batch.advance();
     }
 
