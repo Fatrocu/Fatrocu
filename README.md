@@ -18,7 +18,7 @@ The pilot workflow builds the exact core pin, checks downloaded engine files by 
 
 ## Linux
 
-Use a recent Rust toolchain with Wayland or X11, a Vulkan driver, and an XDG portal for file selection. For local image OCR install Tesseract with Turkish language data. For selective region checks, follow the [core runtime instructions](https://github.com/Fatrocu/fatrocu-cli#readme) and set `FATROCU_RAPID_DIR` before starting the app. Without that runtime the app reports Tesseract-only mode. No Windows updater or companion process runs on Linux.
+Use a recent Rust toolchain with Wayland or X11 (including `libxkbcommon-x11-0` on Ubuntu), a Vulkan driver, and an XDG portal for file selection. For local image OCR install Tesseract with Turkish language data. For selective region checks, follow the [core runtime instructions](https://github.com/Fatrocu/fatrocu-cli#readme) and set `FATROCU_RAPID_DIR` before starting the app. Without that runtime the app reports Tesseract-only mode. No Windows updater or companion process runs on Linux.
 
 On NixOS, `nix-shell` in the desktop checkout supplies the native libraries, Tesseract, Poppler and build tools. Use a directory outside Git for the Inbox and data. Set `FATROCU_DATA_DIR` to a fresh directory for an isolated trial.
 

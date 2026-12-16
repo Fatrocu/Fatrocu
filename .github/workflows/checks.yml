@@ -41,6 +41,6 @@ jobs:
         working-directory: Fatrocu
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdotool mesa-vulkan-drivers
+          sudo apt-get install -y xvfb xauth xdotool mesa-vulkan-drivers libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2
           cargo build --locked
           xvfb-run -a -s "-screen 0 1440x900x24" bash scripts/check-linux.sh target/debug/fatrocu
