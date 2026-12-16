@@ -181,8 +181,7 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                     Job::Template(t) => store.save_template(&t)?,
                     Job::Settings(s) => store.save_settings(&s)?,
                     Job::Review(mut d) => store.review(&mut d)?,
-                    Job::Approve(mut d, ack) => {
-                        store.review(&mut d)?;
+                    Job::Approve(d, ack) => {
                         let issues = d.issues();
                         let ack: Vec<_> = ack
                             .into_iter()
@@ -190,7 +189,7 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                                 issues.iter().any(|i| i.path == *path && i.acknowledgeable)
                             })
                             .collect();
-                        store.approve(&d.id, d.revision, &ack)?;
+                        store.review_and_approve(d, &ack)?;
                     }
                     Job::Reopen(id, revision) => {
                         store.reopen(&id, revision)?;

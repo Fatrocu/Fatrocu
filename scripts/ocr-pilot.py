@@ -47,8 +47,6 @@ if (
 out.mkdir()
 rapid.mkdir()
 tess.mkdir()
-for name in ("fatrocu.exe", "fatrocu-cli.exe"):
-    shutil.copy(Path(os.environ["CARGO_TARGET_DIR"]) / "release" / name, out)
 fetch(
     "https://github.com/tesseract-ocr/tesseract/releases/download/5.5.3/tesseract-ocr-w64-setup-5.5.3.20260724.exe",
     "bee9e3434bd94fd65387d9be28cd467a41f61b1275383b55b0f59a1331270ae4",
@@ -127,4 +125,16 @@ set "FATROCU_NO_UPDATE_CHECK=1"
 start "" "%~dp0fatrocu.exe"
 """,
     encoding="ascii",
+)
+
+subprocess.run([tess / "tesseract.exe", "--version"], check=True)
+subprocess.run(
+    [
+        python / "python.exe",
+        "-I",
+        "-c",
+        "from rapidocr_onnxruntime import RapidOCR; import sys; RapidOCR(rec_model_path=sys.argv[1], intra_op_num_threads=1, inter_op_num_threads=1)",
+        rapid / "latin.onnx",
+    ],
+    check=True,
 )

@@ -1,6 +1,9 @@
 use eframe::egui;
 
 pub fn reading_status(ui: &mut egui::Ui, review: &ocr::Review) {
+    if let Some(warning) = &review.image_warning {
+        ui.colored_label(ui.visuals().warn_fg_color, warning);
+    }
     match review.second_pass.as_str() {
         "failed" => {
             ui.colored_label(ui.visuals().warn_fg_color,"Second read failed. Check the local OCR installation. Only Tesseract results are available.");

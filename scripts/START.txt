@@ -9,6 +9,7 @@ Use synthetic test documents before relying on any suggested value.
 3. Select a local folder in Inbox or choose a PNG/JPG. Click Import once.
 4. Open Review. Compare the original with each value. For a conflict, enter the
    correct value from the original. Enter the seller details and tax breakdown.
+   Below 85, retake the image or enter each field manually.
    Save corrections to resume later. Approve each verified record separately.
 5. In Approved, select records and save an XLSX, CSV or JSON file to a new path.
 

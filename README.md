@@ -2,6 +2,18 @@
 
 Native Windows Rust application using egui/eframe 0.37. Document extraction, validation, taxpayer direction, storage, approval and exports are owned by the shared fatrocu_core library in the sibling fatrocu-cli repository. There is no Tauri, web frontend or dependency on a CLI installed on PATH.
 
+## Local OCR pilot for Windows x64
+
+Extract the complete test archive to a local directory outside Git. Run **Fatrocu.cmd**. This selects the bundled Turkish Tesseract data and Latin RapidOCR model for this process, and skips the startup update check. This archive is an unsigned pilot. It does not include the optional model server, Poppler or updater.
+
+1. In Settings create a test taxpayer, then choose that profile on Upload.
+2. Leave **Local OCR drafts** on. Choose OKC and either Receipt or Z report. Start with a single-page synthetic PNG or JPEG. Local image import does not require an endpoint.
+3. In Inbox use **Read text** for a temporary preview or **Import** to retain a draft. A duplicate file for the same profile is refused. The batch summary is independent of approvals.
+4. Compare each proposed value with the original. Check the second-read status, correct disagreements by hand, and verify the printed date and total. Below 85, the image warning leaves the editable draft blank. Review the original VAT breakdown even if the aggregate is legible.
+5. Save corrections and resume later or approve that individual document. Export only approved records. A failed approval leaves the current revision available for correction.
+
+The pilot workflow builds the exact core pin, checks downloaded engine files by SHA-256 and exercises a synthetic receipt and Z report in a temporary workspace. It tests first and second readings, reload, duplicates, approval guards and three exports, then opens the native window. It does not simulate a human clicking every control or validate an import to third-party accounting software.
+
 ## Build
 
 Keep Fatrocu, fatrocu-cli and fatrocu-server as sibling repository checkouts. Use the exact core revision in core-revision.txt and the server revision in server-revision.txt. Then:
