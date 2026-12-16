@@ -2,7 +2,7 @@
 
 Review invoices, receipts, fuel slips and Z reports beside their originals. Watch one local folder per taxpayer, correct the suggested fields, and export only the records you approve.
 
-[Download 3.1.0](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.0) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4) · [Release notes](docs/releases/3.1.0.md)
+[Download 3.1.1](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.1) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4) · [Release notes](docs/releases/3.1.1.md)
 
 [![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4)
 
@@ -16,7 +16,7 @@ Backups contain saved records and their retained originals. They exclude unfinis
 
 Start offline or select **Continue with ChatGPT** to sign in via the browser. Choose chat or model-assisted checks and authorize each online request. Keep client information out of prompts. The last chat exchange can be included explicitly. Scoped history and named checks live locally in SQLite.
 
-Use **Skills** to save a supported task as a shortcut. **Back up and inspect folder** is built in. Select one taxpayer and grant a single folder once. The assistant only gets a verified inventory after local SQLite or ZIP backup. Skills cannot execute code or browse the filesystem. See [storage and privacy](docs/releases/3.1.0.md).
+Use **Skills** to save a supported task as a shortcut. **Back up and inspect folder** is built in. Select one taxpayer and grant a single folder once. The assistant only gets a verified inventory after local SQLite or ZIP backup. Skills cannot execute code or browse the filesystem. See [storage and privacy](docs/releases/3.1.1.md).
 
 Open **Asistan / Assistant**. Select taxpayers and a month, then check Z report gaps and unreadable receipts. Allow drafts to generate a separate editable request per taxpayer. Select a source to review the original. Copy edits before changing the task or data.
 
@@ -65,13 +65,13 @@ For an optional vision model, choose the type manually and turn off **Local OCR 
 
 ## Linux
 
-Use a recent Rust toolchain with Wayland or X11 (including `libxkbcommon-x11-0` on Ubuntu), a Vulkan driver, and an XDG portal for file selection. For local image OCR install Tesseract with Turkish language data. For selective region checks, follow the [core runtime instructions](https://github.com/Fatrocu/fatrocu-cli#readme) and set `FATROCU_RAPID_DIR` before starting the app. Without that runtime the app reports Tesseract-only mode. No Windows updater or companion process runs on Linux.
+Use a recent Rust toolchain with Wayland or X11 (including `libxkbcommon-x11-0` on Ubuntu), a Vulkan driver, and an XDG portal for file selection. For local image OCR install Tesseract with Turkish language data. For selective region checks, follow the [core runtime instructions](https://github.com/Fatrocu/fatrocu-cli#readme) and set `FATROCU_RAPID_DIR` before starting the app. Without that runtime the app reports Tesseract-only mode. No Windows updater runs on Linux.
 
 On NixOS, `nix-shell` in the desktop checkout supplies the native libraries, Tesseract, Poppler and build tools. Use a directory outside Git for the Inbox and data. Set `FATROCU_DATA_DIR` to a fresh directory for an isolated trial.
 
 ## Build
 
-Keep Fatrocu and fatrocu-cli as sibling checkouts. Use the exact core revision in core-revision.txt. The optional Windows companion uses server-revision.txt. Then run
+Keep Fatrocu and fatrocu-cli as sibling checkouts. Use the exact core revision in core-revision.txt. Then run
 
 ```text
 cargo build --locked
@@ -82,7 +82,7 @@ cargo clippy --locked --all-targets -- -D warnings
 
 PDF rendering requires Poppler pdftoppm on PATH; PDF text extraction is built into the Rust core. Optional pdftotext adds exact source-word coordinates. PNG/JPEG previews require no helper. The learning example in the parent workspace uses the same pinned eframe version and interaction APIs.
 
-On Windows, for integrated model management, build fatrocu-server.exe and place it next to fatrocu.exe. The signed production package also includes fatrocu-updater.exe built from fatrocu-cli. The desktop directly links the core; the CLI executable is unnecessary. Local model setup downloads the runtime, default Qwen model and visual projector outside the installation. The model starts with loopback access only. Advanced models and hosting are available through the server terminal onboarding.
+For local inference, start your preferred OpenAI-compatible provider separately. In Settings, enter its loopback URL (for example `http://127.0.0.1:8080/v1`) and exact model ID. Clear any unused credential variable, save and check the saved endpoint. The check queries `/models`. Image input requires a vision model. Existing settings and model files are untouched.
 
 ## Workflow
 
@@ -103,7 +103,7 @@ Telemetry preference defaults to enabled, but package contents and purge behavio
 
 ## Updates
 
-Use the release page for manual downloads. Desktop update controls and the local companion manager are Windows-only. The OCR pilot skips automatic checks when launched with Fatrocu.cmd. Back up your data before testing a new version.
+Use the release page for manual downloads. Desktop update controls are Windows-only. The OCR pilot skips automatic checks when launched with Fatrocu.cmd. Back up your data before testing a new version.
 
 ## Local Inbox preview
 On Upload, select a taxpayer and choose **Watch local folder**. While the application is open, the watcher checks top-level file names, timestamps and sizes every five seconds. Changes trigger a local scan. Labels indicate file history and possible visual similarity only. Use Stop watching to end monitoring. Check the selected taxpayer and template before importing any supported source. Inbox does not add extraction templates for unsupported documents. Standard remote consent and human approval still apply.

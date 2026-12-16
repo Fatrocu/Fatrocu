@@ -289,7 +289,6 @@ impl App {
                     self.release = Some(release);
                 }
                 Event::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-                Event::Message(message) => self.status = message,
             }
         }
     }
@@ -1134,6 +1133,7 @@ impl App {
                 }
             });
         ui.separator();
+        ui.small(tr("For local models, start your provider separately. Save its URL and model ID before testing."));
         ui.label(tr("Model API endpoint (HTTP/OpenAI compatible)"));
         ui.text_edit_singleline(&mut self.settings.endpoint.url);
         ui.label(tr("Model ID"));
@@ -1176,7 +1176,7 @@ impl App {
                 self.send(Job::Settings(self.settings.clone()));
             }
             if ui
-                .add_enabled(!self.busy, egui::Button::new(tr("Check model connection")))
+                .add_enabled(!self.busy, egui::Button::new(tr("Check saved endpoint")))
                 .clicked()
             {
                 self.send(Job::ConnectionCheck);
@@ -1188,22 +1188,6 @@ impl App {
                 self.send(Job::Backup);
             }
         });
-        if cfg!(windows) {
-            ui.collapsing(tr("Local llama.cpp setup"), |ui| {
-                ui.label(tr("The companion fatrocu-server downloads the CPU runtime, Qwen model and visual projector. Local access only by default. Use its terminal advanced setup to host other computers."));
-                ui.horizontal(|ui| {
-                    for (label, job) in [
-                        (tr("Install local model"), Job::SetupServer),
-                        (tr("Start model"), Job::StartServer),
-                        (tr("Stop model"), Job::StopServer),
-                    ] {
-                        if ui.add_enabled(!self.busy, egui::Button::new(label)).clicked() {
-                            self.send(job);
-                        }
-                    }
-                });
-            });
-        }
         ui.collapsing(tr("Custom template editor"), |ui| {
             ui.label(tr(
                 "Start from a built-in family and add named scalar fields.",

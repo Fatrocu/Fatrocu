@@ -15,5 +15,5 @@ Use synthetic test documents before relying on any suggested value.
 
 The original and drafts remain on this device. Stop watching to stop folder scans.
 Split multi-document PDFs first. PDF image previews require Poppler separately.
-The optional model server and signed updater are not part of this package.
+Start optional local models separately and save the endpoint and model ID in Settings. The signed updater is not included.
 No filing or automatic posting takes place. Keep the export and source files private.
