@@ -255,6 +255,7 @@ impl App {
                 Event::Error(error) => {
                     self.error = error;
                     self.busy = false;
+                    self.status = "Operation failed".into();
                 }
                 Event::Files(files) => {
                     self.busy = false;
@@ -697,10 +698,18 @@ impl App {
                 }
             } else if !self.source_text.is_empty() {
                 ui.add(egui::Label::new(&self.source_text).selectable(true));
+            } else if self.busy {
+                ui.label(tr("Loading preview…"));
             } else {
-                ui.label(tr(
-                    "Loading preview. PDF preview requires Poppler (pdftoppm) on PATH.",
-                ));
+                ui.label(tr("Preview unavailable."));
+                if ui.button(tr("Retry preview")).clicked()
+                    && let Some(d) = &self.editing
+                {
+                    self.send(Job::Preview {
+                        id: d.id.clone(),
+                        page: self.preview_page,
+                    });
+                }
             }
         });
         if self.selected_region.is_none() {

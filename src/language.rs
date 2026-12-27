@@ -99,9 +99,10 @@ pub fn tr(s: &str) -> &str {
         "Source document" => "Belgenin aslı",
         "Previous page" => "Önceki sayfa",
         "Next page" => "Sonraki sayfa",
-        "Loading preview. PDF preview requires Poppler (pdftoppm) on PATH." => {
-            "Önizleme yükleniyor. PDF için Poppler (pdftoppm) gerekli."
-        }
+        "Loading preview…" => "Önizleme yükleniyor…",
+        "Operation failed" => "İşlem başarısız oldu",
+        "Preview unavailable." => "Önizleme kullanılamıyor.",
+        "Retry preview" => "Önizlemeyi yeniden dene",
         "No source coordinates were extracted for the selected field." => {
             "Bu alanın belgedeki konumu belirlenemedi."
         }
