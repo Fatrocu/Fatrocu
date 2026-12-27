@@ -1,0 +1,62 @@
+name: Performance report
+description: Report a measurable performance problem with a reproducible workload and baseline.
+title: "perf: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for a **measurable** performance problem. Fatrocu has no performance gate in CI; do not open an optimization without a reproducible workload, baseline measurements and an improvement criterion.
+
+        Use only synthetic data or sanitized measurements. Do not attach real financial documents, taxpayer data, credentials or raw telemetry. Do not include secrets in profiling output.
+
+        Autonomous agents must provide equivalent structured information even when creating the issue through the GitHub API.
+  - type: textarea
+    id: workload
+    attributes:
+      label: Reproducible workload
+      description: Exact synthetic input (file type/size/page count, number of files, profile/template, OCR/model mode, settings), steps, and hardware/OS. Attach a script or describe a deterministic synthetic generator where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: baseline
+    attributes:
+      label: Baseline measurements
+      description: Actual measured numbers before any change, with units and method (for example wall time per file, UI frame time, memory peak, startup time), number of runs and variance. Do not estimate or invent numbers.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Observed performance problem
+      description: What is slow or wasteful, where in the flow (startup, import, OCR, review rendering, export, backup, reconciliation, assistant), and why it matters. Include a sanitized profile summary if available.
+    validations:
+      required: true
+  - type: textarea
+    id: criterion
+    attributes:
+      label: Measurable improvement criterion
+      description: Target improvement using the same workload and method. State acceptable trade-offs and what must not regress (correctness, privacy, approvals).
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Proposed approach and scope (optional)
+      description: Where you suspect the cost lies (UI thread work, repeated disk/database reads, allocations, worker scheduling) and a focused approach. Keep correctness and privacy guarantees unchanged.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How the result will be verified reproducibly and whether a benchmark note/test belongs in the PR. No arbitrary performance gate may be added to CI without maintainer approval.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmation
+      options:
+        - label: I included a reproducible workload and actual baseline measurements (not estimates).
+          required: true
+        - label: I confirmed this report contains no real taxpayer information, financial documents, credentials, tokens or personal data.
+          required: true
