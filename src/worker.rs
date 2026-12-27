@@ -206,45 +206,18 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                         return Ok("Source loaded".into());
                     }
                     Job::Export { ids, format } => {
-                        ensure!(!ids.is_empty(), "Select approved documents first");
-                        let extension = match format {
-                            ExportFormat::Xlsx => "xlsx",
-                            ExportFormat::Csv => "csv",
-                            ExportFormat::Json => "json",
-                        };
-                        if let Some(path) = rfd::FileDialog::new()
-                            .set_file_name(format!("Fatrocu-export.{extension}"))
-                            .add_filter(extension, &[extension])
-                            .save_file()
-                        {
-                            let documents = ids
-                                .iter()
-                                .map(|id| store.document(id))
-                                .collect::<Result<Vec<_>>>()?;
-                            export::export(&documents, format, &path)?;
-                            return Ok(local_format!(
-                                "Exported {} documents to {}",
-                                "{} belge aktarıldı · {}",
-                                documents.len(),
-                                path.display()
-                            ));
-                        }
+                        return export_job(&store, &ids, format, pick_export_path(format));
                     }
                     Job::Backup => {
-                        if let Some(parent) = rfd::FileDialog::new()
-                            .set_title(crate::language::tr(
-                                "Choose a parent folder for a new backup",
-                            ))
-                            .pick_folder()
-                        {
+                        return backup_job(&store, pick_backup_folder(), |parent| {
                             let name = format!(
                                 "Fatrocu-backup-{}",
                                 std::time::SystemTime::now()
                                     .duration_since(std::time::UNIX_EPOCH)?
                                     .as_secs()
                             );
-                            store.backup(&parent.join(name))?;
-                        }
+                            Ok(parent.join(name))
+                        });
                     }
                     Job::ConnectionCheck => {
                         store.settings()?.endpoint.health()?;
@@ -282,6 +255,66 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
         }
     });
 }
+fn pick_export_path(format: ExportFormat) -> Option<PathBuf> {
+    let extension = match format {
+        ExportFormat::Xlsx => "xlsx",
+        ExportFormat::Csv => "csv",
+        ExportFormat::Json => "json",
+    };
+    rfd::FileDialog::new()
+        .set_file_name(format!("Fatrocu-export.{extension}"))
+        .add_filter(extension, &[extension])
+        .save_file()
+}
+fn pick_backup_folder() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title(crate::language::tr(
+            "Choose a parent folder for a new backup",
+        ))
+        .pick_folder()
+}
+
+// Export and Backup report their own outcome. Falling through to the generic
+// "Saved" message would claim a save even when the picker was cancelled.
+fn export_job(
+    store: &Store,
+    ids: &[String],
+    format: ExportFormat,
+    destination: Option<PathBuf>,
+) -> Result<String> {
+    ensure!(!ids.is_empty(), "Select approved documents first");
+    let Some(path) = destination else {
+        return Ok(crate::language::tr("Export cancelled").into());
+    };
+    let documents = ids
+        .iter()
+        .map(|id| store.document(id))
+        .collect::<Result<Vec<_>>>()?;
+    export::export(&documents, format, &path)?;
+    Ok(local_format!(
+        "Exported {} documents to {}",
+        "{} belge aktarıldı · {}",
+        documents.len(),
+        path.display()
+    ))
+}
+
+fn backup_job(
+    store: &Store,
+    parent: Option<PathBuf>,
+    destination: impl FnOnce(PathBuf) -> Result<PathBuf>,
+) -> Result<String> {
+    let Some(parent) = parent else {
+        return Ok(crate::language::tr("Backup cancelled").into());
+    };
+    let path = destination(parent)?;
+    store.backup(&path)?;
+    Ok(local_format!(
+        "Backup saved to {}",
+        "Yedek kaydedildi · {}",
+        path.display()
+    ))
+}
 fn snapshot(store: &Store) -> Result<Snapshot> {
     Ok(Snapshot {
         profiles: store.profiles()?,
@@ -289,4 +322,141 @@ fn snapshot(store: &Store) -> Result<Snapshot> {
         documents: store.documents()?,
         settings: store.settings()?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn approved_store(root: &std::path::Path) -> (Store, String) {
+        let store = Store::open(root).unwrap();
+        let profile = Profile::new("Synthetic".into(), "1234567890".into()).unwrap();
+        store.save_profile(&profile).unwrap();
+        let template = store.template("okc").unwrap();
+        let source = root.join("synthetic.txt");
+        std::fs::write(&source, "Synthetic receipt").unwrap();
+        let mut document = Document::blank(&profile, &template, DocumentKind::Receipt);
+        for (key, value) in [
+            ("document_number", "SYN-1"),
+            ("date", "2026-01-02"),
+            ("seller_tax_id", "1234567890"),
+            ("seller_name", "Synthetic Seller"),
+            ("gross_total", "100.00"),
+            ("currency", "TRY"),
+        ] {
+            document
+                .fields
+                .insert(key.into(), Field::new(Some(value.into())));
+        }
+        let mut document = store.import(&source, document).unwrap();
+        let ack = document
+            .issues()
+            .into_iter()
+            .map(|issue| issue.path)
+            .collect::<Vec<_>>();
+        store.review_and_approve(document.clone(), &ack).unwrap();
+        document.status = ReviewStatus::Approved;
+        (store, document.id)
+    }
+
+    #[test]
+    fn cancelled_export_never_reports_a_save() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        let (store, id) = approved_store(&data);
+        let message =
+            export_job(&store, std::slice::from_ref(&id), ExportFormat::Csv, None).unwrap();
+        assert_eq!(message, crate::language::tr("Export cancelled"));
+        assert_ne!(message, "Saved");
+        assert_ne!(message, crate::language::tr("Saved"));
+        let err = export_job(&store, &[], ExportFormat::Csv, None).unwrap_err();
+        assert!(err.to_string().contains("Select approved documents"));
+    }
+
+    #[test]
+    fn completed_export_and_failure_messages_stay_intact() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        let (store, id) = approved_store(&data);
+        let output = root.path().join("out.csv");
+        let message = export_job(
+            &store,
+            std::slice::from_ref(&id),
+            ExportFormat::Csv,
+            Some(output.clone()),
+        )
+        .unwrap();
+        assert!(
+            message.starts_with(if crate::language::turkish() {
+                "1 belge aktarıldı · "
+            } else {
+                "Exported 1 documents to "
+            }),
+            "{message}"
+        );
+        assert!(message.contains("out.csv"), "{message}");
+        assert!(output.exists());
+        let again = export_job(
+            &store,
+            std::slice::from_ref(&id),
+            ExportFormat::Csv,
+            Some(output),
+        )
+        .unwrap_err();
+        assert!(again.to_string().contains("Export destination exists"));
+    }
+
+    #[test]
+    fn cancelled_backup_never_reports_a_save() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        let (store, _) = approved_store(&data);
+        let message = backup_job(&store, None, Ok).unwrap();
+        assert_eq!(message, crate::language::tr("Backup cancelled"));
+        assert_ne!(message, "Saved");
+        assert_ne!(message, crate::language::tr("Saved"));
+    }
+
+    #[test]
+    fn completed_backup_names_the_destination_and_failures_stay_intact() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        let (store, _) = approved_store(&data);
+        let parent = root.path().join("backups");
+        std::fs::create_dir(&parent).unwrap();
+        let destination = parent.join("Fatrocu-backup-1");
+        let target = destination.clone();
+        let message = backup_job(&store, Some(parent), |_| Ok(target)).unwrap();
+        assert!(
+            message.starts_with(if crate::language::turkish() {
+                "Yedek kaydedildi · "
+            } else {
+                "Backup saved to "
+            }),
+            "{message}"
+        );
+        assert!(message.contains("Fatrocu-backup-1"), "{message}");
+        assert!(destination.is_dir());
+        let target = destination.clone();
+        let again = backup_job(&store, Some(destination), |_| Ok(target)).unwrap_err();
+        assert!(again.to_string().contains("must not exist"), "{again:#}");
+    }
+
+    #[test]
+    fn cancellation_status_is_localized() {
+        let root = tempfile::tempdir().unwrap();
+        crate::language::load(root.path());
+        crate::language::save(root.path(), true).unwrap();
+        assert_eq!(
+            crate::language::tr("Export cancelled"),
+            "Dışa aktarma iptal edildi"
+        );
+        assert_eq!(
+            crate::language::tr("Backup cancelled"),
+            "Yedekleme iptal edildi"
+        );
+        crate::language::save(root.path(), false).unwrap();
+        assert_eq!(crate::language::tr("Export cancelled"), "Export cancelled");
+        assert_eq!(crate::language::tr("Backup cancelled"), "Backup cancelled");
+    }
 }
