@@ -46,11 +46,33 @@ pub fn disclosure(endpoint: &fatrocu_core::inference::Endpoint) -> String {
     }
 }
 
+const POPPLER_HELP: &str = "PDF rendering requires pdftoppm. Install Poppler, add the folder containing pdftoppm to PATH, then restart Fatrocu.";
+
+// The pinned core adds this context directly above the OS spawn error.
+// Keep all other failures intact, including missing input files and access errors.
+pub fn document_error(error: &anyhow::Error) -> String {
+    let mut chain = error.chain().peekable();
+    while let Some(cause) = chain.next() {
+        if chain
+            .peek()
+            .and_then(|e| e.downcast_ref::<std::io::Error>())
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            && cause.to_string() == r#"Cannot start "pdftoppm". Check installation and PATH"#
+        {
+            return POPPLER_HELP.to_owned();
+        }
+    }
+    format!("{error:#}")
+}
+
 pub fn tr(s: &str) -> &str {
     if !turkish() {
         return s;
     }
     match s {
+        POPPLER_HELP => {
+            "PDF sayfalarını görüntüye dönüştürmek için pdftoppm gerekiyor. Poppler’ı kurun, pdftoppm’nin bulunduğu klasörü PATH’e ekleyin ve Fatrocu’yu yeniden başlatın."
+        }
         "Import documents" => "Belge ekle",
         "Taxpayer" => "Mükellef",
         "Select a profile" => "Mükellef seç",
@@ -476,14 +498,40 @@ pub fn tr(s: &str) -> &str {
 mod tests {
     use super::*;
     #[test]
+    fn only_missing_pdf_renderer_gets_installation_help() {
+        use std::io::{Error, ErrorKind};
+        let spawn = |tool: &str, kind| {
+            anyhow::Error::new(Error::from(kind)).context(format!(
+                "Cannot start {tool:?}. Check installation and PATH"
+            ))
+        };
+        let missing = spawn("pdftoppm", ErrorKind::NotFound);
+        assert_eq!(document_error(&missing), POPPLER_HELP);
+        assert_eq!(
+            document_error(&missing.context("PDF preview")),
+            POPPLER_HELP
+        );
+        for other in [
+            spawn("pdftotext", ErrorKind::NotFound),
+            spawn("pdftoppm", ErrorKind::PermissionDenied),
+            anyhow::Error::new(Error::from(ErrorKind::NotFound)).context("Open source PDF"),
+            anyhow::anyhow!("Document helper timed out"),
+        ] {
+            assert_eq!(document_error(&other), format!("{other:#}"));
+        }
+    }
+
+    #[test]
     fn language_survives_restart_and_can_be_changed() {
         let dir = tempfile::tempdir().unwrap();
         load(dir.path());
         assert_eq!(tr("Documents"), "Belgeler");
+        assert!(tr(POPPLER_HELP).contains("yeniden başlatın"));
         save(dir.path(), false).unwrap();
         TURKISH.store(true, Relaxed);
         load(dir.path());
         assert_eq!(tr("Documents"), "Documents");
+        assert_eq!(tr(POPPLER_HELP), POPPLER_HELP);
         save(dir.path(), true).unwrap();
         assert_eq!(kind(DocumentKind::ZReport), "Z raporu");
     }

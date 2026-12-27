@@ -82,6 +82,8 @@ cargo clippy --locked --all-targets -- -D warnings
 
 PDF rendering requires Poppler pdftoppm on PATH; PDF text extraction is built into the Rust core. Optional pdftotext adds exact source-word coordinates. PNG/JPEG previews require no helper. The learning example in the parent workspace uses the same pinned eframe version and interaction APIs.
 
+**Windows — missing pdftoppm.** Install Poppler separately if you need PDF previews or imports that render pages for OCR or model extraction. Add the folder containing pdftoppm.exe to your user PATH. Open a new PowerShell window and run `pdftoppm -v` to verify that Windows can find it. Restart Fatrocu and retry. Reading embedded PDF text alone does not require this tool.
+
 For local inference, start your preferred OpenAI-compatible provider separately. In Settings, enter its loopback URL (for example `http://127.0.0.1:8080/v1`) and exact model ID. Clear any unused credential variable, save and check the saved endpoint. The check queries `/models`. Image input requires a vision model. Existing settings and model files are untouched.
 
 ## Workflow
