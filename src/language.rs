@@ -247,6 +247,8 @@ pub fn tr(s: &str) -> &str {
         "Ready" => "Hazır",
         "Saved" => "Kaydedildi",
         "Source loaded" => "Belge açıldı",
+        "Export cancelled" => "Dışa aktarma iptal edildi",
+        "Backup cancelled" => "Yedekleme iptal edildi",
         "Working..." => "İşleniyor…",
         "Loading local workspace..." => "Yerel veriler yükleniyor…",
         "Create and select a taxpayer profile before importing documents." => {
