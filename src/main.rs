@@ -216,7 +216,11 @@ impl App {
                     {
                         self.agent.invalidate();
                     }
-                    self.settings = snapshot.settings.clone();
+                    refresh_settings(
+                        &mut self.settings,
+                        &self.snapshot.settings,
+                        &snapshot.settings,
+                    );
                     if !snapshot.profiles.iter().any(|p| p.id == self.profile) {
                         let next = snapshot
                             .profiles
@@ -1435,5 +1439,52 @@ impl eframe::App for App {
                 });
             });
         }
+    }
+}
+
+fn refresh_settings(draft: &mut Settings, previous: &Settings, incoming: &Settings) {
+    // A preview or a connection check also sends a full snapshot. Only
+    // replace the form when the persisted configuration actually changed.
+    let old = &previous.endpoint;
+    let new = &incoming.endpoint;
+    if old.url != new.url
+        || old.protocol != new.protocol
+        || old.model != new.model
+        || old.api_key_env != new.api_key_env
+        || previous.default_export != incoming.default_export
+        || previous.telemetry_enabled != incoming.telemetry_enabled
+    {
+        *draft = incoming.clone();
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    #[test]
+    fn unrelated_snapshot_keeps_unsaved_settings_local() {
+        let saved = Settings::default();
+        let mut draft = saved.clone();
+        draft.default_export = "csv".into();
+        draft.endpoint.model = "unsaved-model".into();
+        refresh_settings(&mut draft, &saved, &saved);
+        assert_eq!(draft.default_export, "csv");
+        assert_eq!(draft.endpoint.model, "unsaved-model");
+        assert_ne!(saved.endpoint.model, draft.endpoint.model);
+    }
+
+    #[test]
+    fn actual_saved_settings_changes_refresh_the_form() {
+        let previous = Settings::default();
+        let mut draft = previous.clone();
+        let mut incoming = previous.clone();
+        incoming.endpoint.api_key_env = Some("SYNTHETIC_KEY_NAME".into());
+        refresh_settings(&mut draft, &previous, &incoming);
+        assert_eq!(draft.endpoint.api_key_env, incoming.endpoint.api_key_env);
+        let mut next = incoming.clone();
+        next.telemetry_enabled = !incoming.telemetry_enabled;
+        refresh_settings(&mut draft, &incoming, &next);
+        assert_eq!(draft.telemetry_enabled, next.telemetry_enabled);
     }
 }
