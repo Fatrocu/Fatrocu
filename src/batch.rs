@@ -89,7 +89,7 @@ impl Batch {
             Err(e) => self.errors.push(format!(
                 "{}: {}",
                 path.file_name().unwrap_or_default().to_string_lossy(),
-                tr(&format!("{e:#}"))
+                tr(&crate::language::document_error(&e))
             )),
         }
         if self.pending.is_empty() {

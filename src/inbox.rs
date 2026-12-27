@@ -62,7 +62,8 @@ impl Reading {
         let input = path.clone();
         let expected = hash.clone();
         std::thread::spawn(move || {
-            let text = ocr::read_page(&input, page, Some(&expected)).map_err(|e| format!("{e:#}"));
+            let text = ocr::read_page(&input, page, Some(&expected))
+                .map_err(|e| crate::language::document_error(&e));
             let _ = tx.send(text);
             ctx.request_repaint();
         });
@@ -166,7 +167,7 @@ impl Reading {
                     });
             }
             Some(Err(err)) => {
-                ui.label(err);
+                ui.label(tr(err));
             }
             None => {}
         }

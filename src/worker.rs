@@ -277,7 +277,7 @@ pub fn start(root: PathBuf, ctx: egui::Context, jobs: Receiver<Job>, events: Sen
                     Ok(s) => send(Event::Snapshot(Box::new(s), message)),
                     Err(e) => send(Event::Error(format!("{e:#}"))),
                 },
-                Err(e) => send(Event::Error(format!("{e:#}"))),
+                Err(e) => send(Event::Error(crate::language::document_error(&e))),
             }
         }
     });
