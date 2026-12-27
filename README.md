@@ -2,7 +2,7 @@
 
 Review invoices, receipts, fuel slips and Z reports beside their originals. Watch one local folder per taxpayer, correct the suggested fields, and export only the records you approve.
 
-[Download 3.1.1](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.1) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4) · [Release notes](docs/releases/3.1.1.md)
+[Download 3.1.2](https://github.com/Fatrocu/Fatrocu/releases/tag/3.1.2) · [Desktop guide](https://fatrocu.github.io/fatrocu-docs/desktop/) · [Watch the 18-second demo](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4) · [Release notes](docs/releases/3.1.2.md)
 
 [![A synthetic coffee receipt with the editable totals and tax breakdown in Fatrocu Desktop](https://fatrocu.github.io/fatrocu-docs/media/desktop.webp)](https://github.com/Fatrocu/Fatrocu/releases/download/3.1.0/Fatrocu-3.1.mp4)
 
