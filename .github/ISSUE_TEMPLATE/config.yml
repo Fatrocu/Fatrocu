@@ -1,0 +1,17 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability (private)
+    url: https://github.com/Fatrocu/Fatrocu/security/advisories/new
+    about: Report security or privacy issues privately. Do not open a public issue for vulnerabilities.
+  - name: Public documentation and usage guides
+    url: https://fatrocu.github.io/fatrocu-docs/desktop/
+    about: Read the Desktop guide, privacy notes, CLI, OCR and update documentation.
+  - name: Questions and general discussion
+    url: https://github.com/Fatrocu/Fatrocu/discussions
+    about: Ask usage questions or discuss ideas here instead of opening an issue.
+  - name: Core, CLI and extraction issues
+    url: https://github.com/Fatrocu/fatrocu-cli/issues
+    about: Shared extraction, OCR, storage, export, assistant and update behavior lives in the core repository.
+  - name: Documentation site issues
+    url: https://github.com/Fatrocu/fatrocu-docs/issues
+    about: Report mistakes or missing content in the public documentation site.

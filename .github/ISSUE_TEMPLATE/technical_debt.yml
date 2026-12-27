@@ -1,0 +1,73 @@
+name: Technical debt
+description: Report a concrete maintenance problem in Fatrocu Desktop or its build/CI.
+title: "tech-debt: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for a **concrete maintenance problem** with evidence — not subjective style preferences. A good report shows what is costly or risky today, how it was observed, and what maintainability outcome would improve.
+
+        Do not include real taxpayer data, financial documents, credentials or personal information. Autonomous agents must provide equivalent structured information even when creating the issue through the GitHub API.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Concrete maintenance problem
+      description: What is the actual cost or risk? Examples — duplicated logic that has diverged, untested migration path, flaky check, dead module, outdated build instruction, unclear ownership, fragile script, CI step that no longer verifies what it claims. Avoid "I prefer a different style".
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: File paths/line references, duplicated snippets, failing/flaky check output, history of repeated fixes or observed metrics. Link related issues/PRs. Do not paste private data or secrets.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desktop UI / module boundaries
+        - Worker / batch / recovery
+        - Core boundary / pinned dependency
+        - Storage / compatibility / migrations
+        - Localization / design consistency
+        - Tests / fixtures
+        - CI workflows / scripts
+        - Documentation / governance
+        - Dependencies
+        - Other (describe below)
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact and risk
+      description: Who is affected (contributors, reviewers, users) and what could go wrong if this is not addressed? Is there a safety, privacy or compatibility risk, or only maintenance cost?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement and scope
+      description: A focused, incremental change (or options). Explain why it is safe and what should stay unchanged. Avoid speculative abstractions or unrelated refactors.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How will we know the debt is reduced? Include verification (tests, checks, docs) and any non-goals.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmation
+      options:
+        - label: I demonstrated a concrete maintenance problem, not a subjective style preference.
+          required: true
+        - label: I checked existing issues and pull requests for duplicates.
+          required: true
+        - label: I confirm this report contains no real taxpayer information, financial documents, credentials, tokens or personal data.
+          required: true

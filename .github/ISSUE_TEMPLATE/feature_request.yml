@@ -1,0 +1,58 @@
+name: Feature request
+description: Propose a new capability or improvement for Fatrocu Desktop.
+title: "feature: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for proposing an improvement. Please search existing issues and discussions first.
+
+        Fatrocu Desktop is the frontend over the shared core in `Fatrocu/fatrocu-cli`. Explain why the change belongs in the Desktop rather than the core or the optional `fatrocu-server`. Do not include real taxpayer data, financial documents, credentials or personal information.
+
+        If you are an autonomous agent, provide equivalent structured information even when creating the request through the GitHub API.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: What user or maintainer problem are you trying to solve? Describe the current behavior and who is affected. If you are not sure it is a real problem, say what evidence you have.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed behavior
+      description: Describe the desired behavior and key user-visible details (UI flow, English/Turkish labels, error states, consent/approval behavior).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches, existing workarounds or related issues/PRs.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and affected areas
+      description: Which parts of the Desktop and shared core are involved (UI modules, worker/jobs, storage/format, assistant, localization, packaging)? What is explicitly out of scope?
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety, privacy and compatibility impact (optional for ordinary reporters)
+      description: Required for internal maintainers and agents. Does this affect consent for external model requests, human approval, missing-value handling, local storage/migrations, exports, assistant permissions, backup/restore or update verification? If none, say so.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria (optional for ordinary user requests; required for internally generated engineering tasks)
+      description: Concrete, testable conditions that would mean this request is complete (behavior, tests, docs, TR/EN strings).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmation
+      options:
+        - label: I searched existing issues and pull requests and did not find a duplicate (or this is a verified internal finding).
+          required: true
+        - label: I confirm this request contains no real taxpayer information, financial documents, credentials, tokens or personal data.
+          required: true

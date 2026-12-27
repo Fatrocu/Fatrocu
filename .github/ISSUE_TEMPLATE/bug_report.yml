@@ -1,0 +1,104 @@
+name: Bug report
+description: Report a reproducible defect in Fatrocu Desktop.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please search existing issues first to avoid duplicates.
+
+        **Privacy:** never attach real invoices, receipts, Z reports, taxpayer names, tax IDs (VKN/TCKN), credentials, tokens or raw telemetry. Use synthetic data or a sanitized/redacted reproduction. Security vulnerabilities must be reported privately — see SECURITY.md, not this form.
+
+        If you are an autonomous agent, provide equivalent structured information even when creating the issue through the GitHub API.
+  - type: input
+    id: version
+    attributes:
+      label: Fatrocu Desktop version or commit
+      description: Release version or commit SHA (see the releases page or git log). Do not hard-code the core revision; if known, read it from core-revision.txt.
+      placeholder: "release version or commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Ubuntu / Debian-based Linux
+        - Other Linux (describe below)
+        - Other (describe below)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Helpers and settings that affect the bug (Poppler/pdftoppm, Tesseract + tur, FATROCU_RAPID_DIR, local vs remote endpoint, Nix shell, display server, GPU/driver).
+      placeholder: "e.g. Tesseract with tur installed; Poppler missing; X11; endpoint on loopback"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Document import / extraction
+        - Local OCR / preview / reading status
+        - Review / approval / missing-value acknowledgement
+        - Export (XLSX / CSV / JSON)
+        - Inbox folder watching
+        - Reconciliation / monthly checks
+        - Assistant / skills / folder grant
+        - OpenAI / ChatGPT / remote transfer consent
+        - Backup / restore / recovery
+        - Settings / language (TR/EN) / updates
+        - Build / CI / packaging
+        - Other (describe below)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal numbered steps using synthetic or sanitized documents. State the starting data (for example a fresh temporary workspace via FATROCU_DATA_DIR outside Git).
+      placeholder: |
+        1. Start with a fresh workspace in a temporary directory outside Git.
+        2. Create a synthetic taxpayer profile.
+        3. Import a synthetic single-page PNG with Local OCR enabled.
+        4. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and error message
+      description: Paste the exact error text with any private paths/values redacted.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Sanitized logs, screenshots or a minimal synthetic reproduction. Do not include real financial data, taxpayer identifiers, credentials or raw telemetry.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria (optional for user reports; required for internally generated engineering tasks)
+      description: Concrete, testable conditions that would mean this bug is fixed, including a regression test where feasible.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmation
+      options:
+        - label: I confirm this report contains no real taxpayer information, financial documents, credentials, tokens or personal data.
+          required: true
+        - label: I searched existing issues and pull requests and did not find a duplicate (or this is a verified internal finding).
+          required: true
